@@ -1,10 +1,10 @@
-name: discord-sorter-bot
+name: discord-manager-bot
 
 services:
   bot:
     build: .
-    image: discord-sorter-bot:local
-    container_name: discord-sorter-bot
+    image: discord-manager-bot:local
+    container_name: discord-manager-bot
     env_file:
       - .env
     restart: unless-stopped

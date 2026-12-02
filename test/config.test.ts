@@ -78,7 +78,7 @@ describe('configWarnings', () => {
 
 describe('loadConfigFrom', () => {
   it('reads CONFIG_PATH and still requires the token from the environment', () => {
-    const dir = mkdtempSync(path.join(tmpdir(), 'sorter-'));
+    const dir = mkdtempSync(path.join(tmpdir(), 'manager-'));
     const configPath = path.join(dir, 'config.json');
     writeFileSync(
       configPath,
@@ -97,7 +97,7 @@ describe('loadConfigFrom', () => {
   });
 
   it('rejects an unknown channel key', () => {
-    const dir = mkdtempSync(path.join(tmpdir(), 'sorter-'));
+    const dir = mkdtempSync(path.join(tmpdir(), 'manager-'));
     const configPath = path.join(dir, 'config.json');
     writeFileSync(configPath, JSON.stringify({ channels: { images: IMAGE } }));
     expect(() => loadConfigFrom({ DISCORD_TOKEN: TOKEN, DISCORD_GUILD_ID: GUILD, CONFIG_PATH: configPath })).toThrow(

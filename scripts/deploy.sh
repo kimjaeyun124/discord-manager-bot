@@ -5,7 +5,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 ENV_TARGET="${PWD}/.env"
-DEFAULT_ENV_FILE="/opt/discord-sorter-bot/.env"
+DEFAULT_ENV_FILE="/opt/discord-manager-bot/.env"
 CLEAN_ENV=0
 
 cleanup() {
@@ -139,8 +139,8 @@ if ! docker info >/dev/null 2>&1; then
   exit 1
 fi
 
-echo "Building and recreating discord-sorter-bot"
-"${compose[@]}" -p discord-sorter-bot up -d --build --force-recreate --remove-orphans
-"${compose[@]}" -p discord-sorter-bot ps
+echo "Building and recreating discord-manager-bot"
+"${compose[@]}" -p discord-manager-bot up -d --build --force-recreate --remove-orphans
+"${compose[@]}" -p discord-manager-bot ps
 docker image prune -f >/dev/null
 echo "Deploy finished"

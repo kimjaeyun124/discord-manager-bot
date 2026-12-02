@@ -1,4 +1,6 @@
-# discord-sorter-bot
+# Discord Manager Bot
+
+저장소 이름은 `discord-manager-bot`입니다. 개발자 포털의 애플리케이션 이름과 봇 표시 이름은 **Discord Manager Bot**으로 맞춥니다.
 
 디스코드 서버의 텍스트 채널을 지켜보다가, 메시지 내용에 따라 정해 둔 채널로 다시 올리고 원본은 지우는 봇입니다. 사진, 영상, 링크, 그 밖의 파일, 평문을 각각 다른 채널로 보낼 수 있습니다.
 
@@ -34,7 +36,7 @@
 
 ## 디스코드 애플리케이션
 
-1. [Discord Developer Portal](https://discord.com/developers/applications)에서 애플리케이션을 만듭니다.
+1. [Discord Developer Portal](https://discord.com/developers/applications)에서 애플리케이션을 만듭니다. 애플리케이션 이름과 봇 사용자 이름은 **Discord Manager Bot**으로 저장합니다.
 2. **Bot**에서 토큰을 발급합니다. 이 값이 `DISCORD_TOKEN`입니다. 토큰은 채팅, 커밋, 로그에 남기지 않습니다.
 3. **Bot → Privileged Gateway Intents**에서 **Message Content Intent**를 켭니다. 이 인텐트는 특권 인텐트라 포털에서 직접 켜야 합니다.
 
@@ -68,7 +70,7 @@ https://discord.com/oauth2/authorize?client_id=애플리케이션ID&permissions=
 
 5. 디스코드 설정에서 개발자 모드를 켠 뒤, 서버 이름과 채널 이름을 우클릭해 서버 ID와 채널 ID를 복사합니다.
 
-대상 채널은 길드 텍스트 채널이나 공지 채널이어야 합니다. 봇은 대상 채널마다 `sorter`라는 웹훅을 하나 만들어 재사용합니다. 채널 설정에 이 웹훅이 보여도 지우지 않아도 됩니다. 지워도 다음 메시지에서 다시 만듭니다. 멤버에게 보이는 작성자 이름은 웹훅 이름이 아니라 원래 메시지를 쓴 사람의 이름입니다.
+대상 채널은 길드 텍스트 채널이나 공지 채널이어야 합니다. 봇은 대상 채널마다 `Manager Bot`이라는 웹훅을 하나 만들어 재사용합니다. 디스코드는 웹훅 이름에 discord라는 단어를 받지 않아서, 봇 표시 이름과 웹훅 이름을 같게 두지 않습니다. 채널 설정에 이 웹훅이 보여도 지우지 않아도 됩니다. 지워도 다음 메시지에서 다시 만듭니다. 멤버에게 보이는 작성자 이름은 웹훅 이름이 아니라 원래 메시지를 쓴 사람의 이름입니다.
 
 ## 설정
 
@@ -119,14 +121,14 @@ npm start
 Docker Engine과 Compose v2가 있으면 저장소 루트에서 실행합니다. `.env`가 같은 디렉터리에 있어야 합니다.
 
 ```bash
-docker compose -p discord-sorter-bot up -d --build
-docker logs -f discord-sorter-bot
+docker compose -p discord-manager-bot up -d --build
+docker logs -f discord-manager-bot
 ```
 
-컨테이너 이름은 `discord-sorter-bot`입니다. `restart: unless-stopped`라서 프로세스가 죽거나 도커가 다시 켜지면 봇도 다시 올라옵니다. 이미지 안에서는 tini가 PID 1이고, 봇은 `SIGTERM`과 `SIGINT`에서 디스코드 연결을 닫은 뒤 종료합니다. Compose의 `stop_grace_period`는 20초입니다.
+컨테이너 이름은 `discord-manager-bot`입니다. `restart: unless-stopped`라서 프로세스가 죽거나 도커가 다시 켜지면 봇도 다시 올라옵니다. 이미지 안에서는 tini가 PID 1이고, 봇은 `SIGTERM`과 `SIGINT`에서 디스코드 연결을 닫은 뒤 종료합니다. Compose의 `stop_grace_period`는 20초입니다.
 
 ```bash
-docker restart discord-sorter-bot
+docker restart discord-manager-bot
 ```
 
 로그는 json-file 드라이버로 남고, 파일 하나당 10MB, 최대 5개까지 보관합니다.
@@ -158,13 +160,13 @@ runs-on: [self-hosted]
 1. CI가 성공한 커밋(`workflow_run.head_sha`)을 체크아웃합니다.
 2. 환경 파일을 고릅니다.
    - 러너에 `SERVER_ENV_FILE`이 있으면 그 파일을 씁니다. 변수가 있는데 파일이 없으면 배포가 실패합니다.
-   - 없고 `/opt/discord-sorter-bot/.env`가 있으면 그 파일을 씁니다.
+   - 없고 `/opt/discord-manager-bot/.env`가 있으면 그 파일을 씁니다.
    - 둘 다 없으면 아래 GitHub Actions 시크릿으로 워크스페이스 `.env`를 만듭니다.
    - 서버 파일을 쓰는 경우 시크릿 값으로 빈 칸을 채우지 않습니다. 컨테이너에는 그 파일만 들어갑니다.
-3. `docker compose -p discord-sorter-bot up -d --build --force-recreate --remove-orphans`로 이미지를 빌드하고 컨테이너를 다시 만듭니다.
-4. `docker compose -p discord-sorter-bot ps`로 상태를 출력합니다.
+3. `docker compose -p discord-manager-bot up -d --build --force-recreate --remove-orphans`로 이미지를 빌드하고 컨테이너를 다시 만듭니다.
+4. `docker compose -p discord-manager-bot ps`로 상태를 출력합니다.
 5. 쓰이지 않는 dangling 이미지를 `docker image prune -f`로 지웁니다.
-6. GitHub Actions 안에서는 워크스페이스에 복사한 `.env`를 지웁니다. `/opt/discord-sorter-bot/.env`는 지우지 않습니다.
+6. GitHub Actions 안에서는 워크스페이스에 복사한 `.env`를 지웁니다. `/opt/discord-manager-bot/.env`는 지우지 않습니다.
 
 ### 1. Docker 설치
 
@@ -184,7 +186,7 @@ sudo systemctl enable --now docker
 
 1. 저장소 **Settings → Actions → Runners → New self-hosted runner**를 엽니다.
 2. **Linux**와 서버 아키텍처(x64 또는 ARM64)를 고릅니다.
-3. 화면에 나온 다운로드, `./config.sh --url https://github.com/kimjaeyun124/discord-sorter-bot --token <등록토큰>` 명령을 홈서버에서 실행합니다.
+3. 화면에 나온 다운로드, `./config.sh --url https://github.com/kimjaeyun124/discord-manager-bot --token <등록토큰>` 명령을 홈서버에서 실행합니다.
 4. 라벨은 기본값을 유지합니다. 기본 라벨에는 `self-hosted`가 들어 있습니다. 이 라벨을 빼면 CD 잡이 러너를 찾지 못합니다. `Linux`나 `X64` 같은 추가 라벨은 있어도 됩니다. 워크플로는 `self-hosted`만 요구합니다.
 5. 재부팅 뒤에도 러너가 떠 있도록 서비스로 설치합니다.
 
@@ -215,17 +217,17 @@ GitHub 러너 목록에서 상태가 Idle이고 라벨에 `self-hosted`가 보�
 권장하는 방법은 토큰을 GitHub에 올리지 않고 홈서버 파일로만 두는 것입니다.
 
 ```bash
-sudo mkdir -p /opt/discord-sorter-bot
-sudo cp .env.example /opt/discord-sorter-bot/.env
-sudo chown "$USER":"$USER" /opt/discord-sorter-bot/.env
-chmod 600 /opt/discord-sorter-bot/.env
+sudo mkdir -p /opt/discord-manager-bot
+sudo cp .env.example /opt/discord-manager-bot/.env
+sudo chown "$USER":"$USER" /opt/discord-manager-bot/.env
+chmod 600 /opt/discord-manager-bot/.env
 ```
 
 `$USER`는 러너 서비스를 돌리는 계정입니다. 그 계정이 파일을 읽을 수 있어야 합니다. `.env.example`의 항목을 채웁니다.
 
 다른 경로를 쓰려면 러너 서비스 환경에 `SERVER_ENV_FILE=/원하는/경로/.env`를 넣습니다. systemd 서비스라면 `svc.sh`가 만든 유닛의 환경에 추가한 뒤 러너를 재시작합니다.
 
-서버 파일 없이 GitHub 시크릿만 쓰려면 `/opt/discord-sorter-bot/.env`를 만들지 말고 `SERVER_ENV_FILE`도 비웁니다. 저장소 **Settings → Secrets and variables → Actions**에 아래 이름을 그대로 추가합니다. 시크릿 값에 큰따옴표, 역슬래시, 줄바꿈이 있으면 배포 스크립트가 멈추고 서버 env 파일을 쓰라고 안내합니다. 봇 토큰과 채널 ID에는 그 문자가 없습니다.
+서버 파일 없이 GitHub 시크릿만 쓰려면 `/opt/discord-manager-bot/.env`를 만들지 말고 `SERVER_ENV_FILE`도 비웁니다. 저장소 **Settings → Secrets and variables → Actions**에 아래 이름을 그대로 추가합니다. 시크릿 값에 큰따옴표, 역슬래시, 줄바꿈이 있으면 배포 스크립트가 멈추고 서버 env 파일을 쓰라고 안내합니다. 봇 토큰과 채널 ID에는 그 문자가 없습니다.
 
 ### 시크릿 이름
 
@@ -253,8 +255,8 @@ CD 잡이 읽는 GitHub Actions 시크릿은 다음 12개입니다. 서버 env �
 서버에서 컨테이너를 확인합니다.
 
 ```bash
-docker ps --filter name=discord-sorter-bot
-docker logs -f --tail 100 discord-sorter-bot
+docker ps --filter name=discord-manager-bot
+docker logs -f --tail 100 discord-manager-bot
 ```
 
 정상 시작 로그에는 봇 계정, 서버 이름, `destination ready`가 나옵니다. 로그는 JSON 한 줄씩이고 메시지 본문은 남기지 않습니다. 웹훅 URL이나 봇 토큰이 오류 문장에 섞이면 가린 뒤 출력합니다.
@@ -262,7 +264,7 @@ docker logs -f --tail 100 discord-sorter-bot
 서버에서 직접 다시 배포하려면 저장소를 받아 `.env`를 둔 디렉터리에서 다음을 실행합니다.
 
 ```bash
-docker compose -p discord-sorter-bot up -d --build --force-recreate --remove-orphans
+docker compose -p discord-manager-bot up -d --build --force-recreate --remove-orphans
 ```
 
 ## 문제가 생길 때
@@ -270,6 +272,6 @@ docker compose -p discord-sorter-bot up -d --build --force-recreate --remove-orp
 - 아무 메시지도 안 옮겨지면 Message Content Intent, 봇이 그 채널을 볼 수 있는지, 대상 채널 ID, 출처 채널 목록을 확인합니다. 봇이 쓴 메시지와 대상 채널 메시지는 일부러 무시합니다.
 - 원본이 남아 있으면 `DELETE_ORIGINAL`이 꺼져 있거나, 필요한 채널이 없거나, 전송 또는 삭제 권한이 없는 경우입니다. 삭제가 실패하면 재게시 복사본도 지우고 원본을 남깁니다. 권한을 고친 뒤 메시지를 다시 보내면 처리됩니다.
 - 작성자가 봇 이름으로 보이면 웹훅 권한이 없어 임베드 폴백을 쓴 것입니다. 대상 채널의 웹후크 관리 권한을 확인합니다.
-- 컨테이너가 바로 재시작되면 `docker logs discord-sorter-bot`에 설정 오류나 로그인 실패가 있습니다. 토큰과 서버 ID를 확인합니다.
+- 컨테이너가 바로 재시작되면 `docker logs discord-manager-bot`에 설정 오류나 로그인 실패가 있습니다. 토큰과 서버 ID를 확인합니다.
 - 러너가 잡을 안 집으면 러너가 Idle인지, 라벨에 `self-hosted`가 있는지 확인합니다. Docker 권한 오류면 러너 사용자를 `docker` 그룹에 넣고 러너 서비스를 재시작합니다.
 - `workflow_run` 배포는 기본 브랜치에 CD 워크플로가 들어가 있어야 동작합니다. 이 파일들이 `main`에 머지된 다음 푸시부터 자동 배포됩니다.

@@ -1,8 +1,8 @@
 {
-  "name": "discord-sorter-bot",
+  "name": "discord-manager-bot",
   "version": "1.0.0",
   "private": true,
-  "description": "Route Discord messages into the right channel by content type.",
+  "description": "Discord Manager Bot routes messages into the right channel by content type.",
   "type": "module",
   "engines": {
     "node": ">=22"
@@ -16,7 +16,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/kimjaeyun124/discord-sorter-bot.git"
+    "url": "git+https://github.com/kimjaeyun124/discord-manager-bot.git"
   },
   "dependencies": {
     "discord.js": "^14.21.0",
