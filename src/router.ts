@@ -45,7 +45,8 @@ function snapshotFrom(message: Message) {
 function metaFrom(message: Message): MessageMeta {
   const parentId = 'parentId' in message.channel && typeof message.channel.parentId === 'string' ? message.channel.parentId : null;
   return {
-    authorIsBot: message.author.bot,
+    authorIsBot: message.author.bot || Boolean(message.webhookId),
+    webhookId: message.webhookId,
     system: message.system,
     guildId: message.guildId,
     channelId: message.channelId,

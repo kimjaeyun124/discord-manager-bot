@@ -21,7 +21,7 @@ export function configuredDestinationIds(channels: ChannelMap): Set<string> {
 
 /** Filters that do not need the guild's created channels. */
 export function prefilter(meta: MessageMeta, config: AppConfig): IgnoreReason | null {
-  if (meta.authorIsBot) return 'bot';
+  if (meta.authorIsBot || meta.webhookId) return 'bot';
   if (meta.system) return 'system';
   if (!meta.guildId) return 'guild';
   if (config.guildIds.length > 0 && !config.guildIds.includes(meta.guildId)) return 'guild';

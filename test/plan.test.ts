@@ -7,6 +7,7 @@ describe('planRoute', () => {
   it('ignores bots, system messages, other guilds, threads, destinations, and unlisted sources', () => {
     const snapshot = snap({ content: 'hello' });
     expect(planRoute(snapshot, makeMeta({ authorIsBot: true }), makeConfig()).ignoreReason).toBe('bot');
+    expect(planRoute(snapshot, makeMeta({ webhookId: '100000000000000080' }), makeConfig()).ignoreReason).toBe('bot');
     expect(planRoute(snapshot, makeMeta({ system: true }), makeConfig()).ignoreReason).toBe('system');
     expect(planRoute(snapshot, makeMeta({ guildId: '100000000000000099' }), makeConfig()).ignoreReason).toBe('guild');
     expect(planRoute(snapshot, makeMeta({ guildId: null }), makeConfig()).ignoreReason).toBe('guild');
@@ -26,30 +27,28 @@ describe('planRoute', () => {
       ).deliveries.map((delivery) => delivery.type),
     ).toEqual(['link']);
     expect(
-      planRoute(snapshot, makeMeta({ guildId: '100000000000000099' }), makeConfig({ guildIds: [] })).ignoreReason,
-    ).toBe('nothing-to-route');
+      planRoute(snapshot, makeMeta({ guildId: '100000000000000099' }), makeConfig({ guildIds: [] })).deliveries.map(
+        (delivery) => delivery.type,
+      ),
+    ).toEqual(['text']);
     expect(
       planRoute(snapshot, makeMeta(), makeConfig({ sourceChannelIds: ['100000000000000077'] })).ignoreReason,
     ).toBe('not-source');
   });
 
-  it('leaves plain text in place by default', () => {
+  it('moves plain text to the text channel and deletes the original by default', () => {
     const plan = planRoute(snap({ content: 'just talking' }), makeMeta(), makeConfig());
-    expect(plan.deliveries).toEqual([]);
-    expect(plan.deleteOriginal).toBe(false);
-    expect(plan.ignoreReason).toBe('nothing-to-route');
-  });
-
-  it('routes plain text when that option and a text channel are set', () => {
-    const plan = planRoute(
-      snap({ content: 'just talking' }),
-      makeMeta(),
-      makeConfig({ routePlainText: true, deleteOriginal: false }),
-    );
-    expect(plan.deleteOriginal).toBe(false);
+    expect(plan.deleteOriginal).toBe(true);
     expect(plan.deliveries).toEqual([
       { type: 'text', channelId: CHANNELS.text, attachmentIndexes: [], includeContent: true },
     ]);
+  });
+
+  it('leaves plain text in place when ROUTE_PLAIN_TEXT is turned off', () => {
+    const plan = planRoute(snap({ content: 'just talking' }), makeMeta(), makeConfig({ routePlainText: false }));
+    expect(plan.deliveries).toEqual([]);
+    expect(plan.deleteOriginal).toBe(false);
+    expect(plan.ignoreReason).toBe('nothing-to-route');
   });
 
   it('reports a missing text channel instead of deleting the original', () => {

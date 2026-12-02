@@ -20,7 +20,7 @@ export function makeConfig(
     guildIds: [GUILD],
     sourceChannelIds: [],
     deleteOriginal: true,
-    routePlainText: false,
+    routePlainText: true,
     embedWaitMs: 0,
     logLevel: 'error',
     channelOverrides: {},
@@ -34,6 +34,7 @@ export function makeConfig(
 export function makeMeta(overrides: Partial<MessageMeta> = {}): MessageMeta {
   return {
     authorIsBot: false,
+    webhookId: null,
     system: false,
     guildId: GUILD,
     channelId: SOURCE,

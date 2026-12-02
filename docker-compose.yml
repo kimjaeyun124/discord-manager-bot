@@ -8,6 +8,7 @@ services:
     env_file:
       - .env
     environment:
+      # Plain text is routed unless .env sets ROUTE_PLAIN_TEXT=false.
       DATA_DIR: /data
     volumes:
       - manager-data:/data

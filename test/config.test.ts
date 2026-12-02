@@ -19,7 +19,7 @@ describe('resolveConfig', () => {
     expect(config.channelOverrides).toEqual({});
     expect(config.channels).toEqual({});
     expect(config.deleteOriginal).toBe(true);
-    expect(config.routePlainText).toBe(false);
+    expect(config.routePlainText).toBe(true);
     expect(config.embedWaitMs).toBe(1500);
     expect(config.logLevel).toBe('info');
     expect(config.sourceChannelIds).toEqual([]);
@@ -40,6 +40,7 @@ describe('resolveConfig', () => {
     expect(config.channelOverrides.file).toBeUndefined();
     expect(config.deleteOriginal).toBe(false);
     expect(config.routePlainText).toBe(true);
+    expect(resolveConfig({ DISCORD_TOKEN: TOKEN, ROUTE_PLAIN_TEXT: 'false' }).routePlainText).toBe(false);
   });
 
   it('lets environment variables override a file', () => {

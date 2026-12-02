@@ -165,7 +165,7 @@ export function resolveConfig(env: Record<string, string | undefined>, file?: Fi
   sourceChannelIds = [...new Set(sourceChannelIds)];
 
   const deleteOriginal = envBool(env, 'DELETE_ORIGINAL') ?? file?.deleteOriginal ?? true;
-  const routePlainText = envBool(env, 'ROUTE_PLAIN_TEXT') ?? file?.routePlainText ?? false;
+  const routePlainText = envBool(env, 'ROUTE_PLAIN_TEXT') ?? file?.routePlainText ?? true;
 
   let embedWaitMs = file?.embedWaitMs ?? 1500;
   const waitRaw = env.EMBED_WAIT_MS;

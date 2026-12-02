@@ -38,6 +38,8 @@ export interface ContentPart {
 
 export interface MessageMeta {
   authorIsBot: boolean;
+  /** Set on webhook messages, including this bot's own reposts. */
+  webhookId: string | null;
   system: boolean;
   guildId: string | null;
   channelId: string;
