@@ -41,6 +41,7 @@ export interface MessageMeta {
   system: boolean;
   guildId: string | null;
   channelId: string;
+  parentId: string | null;
   channelKind: ChannelKind;
 }
 
@@ -54,13 +55,20 @@ export interface ChannelMap {
 
 export interface AppConfig {
   token: string;
-  guildId: string;
+  /** Empty means every guild the bot has joined. */
+  guildIds: string[];
   sourceChannelIds: string[];
   deleteOriginal: boolean;
   routePlainText: boolean;
   embedWaitMs: number;
   logLevel: LogLevel;
+  /** Optional fixed channel IDs. Unset types are created per guild. */
+  channelOverrides: ChannelMap;
+  /** Effective destinations for one routing decision, including created channels. */
   channels: ChannelMap;
+  /** Managed category IDs. Channels inside them are never sources. */
+  categoryIds: string[];
+  dataDir: string;
 }
 
 export type IgnoreReason =

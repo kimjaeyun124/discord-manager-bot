@@ -1,15 +1,18 @@
 import { readFileSync } from 'node:fs';
+import path from 'node:path';
 
 import { configuredDestinationIds } from './plan.js';
 import { CONTENT_TYPES, type AppConfig, type ChannelMap, type ContentType, type LogLevel } from './types.js';
 
 export interface FileConfig {
   guildId?: string;
+  guildIds?: string[];
   sourceChannels?: string[];
   deleteOriginal?: boolean;
   routePlainText?: boolean;
   embedWaitMs?: number;
   logLevel?: LogLevel;
+  dataDir?: string;
   channels?: ChannelMap;
 }
 
@@ -41,6 +44,16 @@ export function parseConfigFile(raw: unknown): FileConfig {
   if ('guildId' in obj && obj.guildId !== undefined) {
     if (typeof obj.guildId !== 'string') throw new ConfigError('guildId must be a string');
     file.guildId = obj.guildId;
+  }
+  if ('guildIds' in obj && obj.guildIds !== undefined) {
+    if (!Array.isArray(obj.guildIds) || obj.guildIds.some((entry) => typeof entry !== 'string')) {
+      throw new ConfigError('guildIds must be an array of strings');
+    }
+    file.guildIds = obj.guildIds;
+  }
+  if ('dataDir' in obj && obj.dataDir !== undefined) {
+    if (typeof obj.dataDir !== 'string') throw new ConfigError('dataDir must be a string');
+    file.dataDir = obj.dataDir;
   }
   if ('sourceChannels' in obj && obj.sourceChannels !== undefined) {
     if (!Array.isArray(obj.sourceChannels) || obj.sourceChannels.some((entry) => typeof entry !== 'string')) {
@@ -109,26 +122,31 @@ function envBool(env: Record<string, string | undefined>, key: string): boolean 
   return parseBool(raw, key);
 }
 
+function snowflakeList(value: string, label: string): string[] {
+  return [...new Set(value.split(/[\s,]+/).filter(Boolean).map((id) => parseSnowflake(id, label)))];
+}
+
 export function resolveConfig(env: Record<string, string | undefined>, file?: FileConfig): AppConfig {
   const token = env.DISCORD_TOKEN?.trim() ?? '';
   if (!token) throw new ConfigError('DISCORD_TOKEN is required');
 
-  const guildRaw = env.DISCORD_GUILD_ID?.trim() || file?.guildId?.trim() || '';
-  if (!guildRaw) throw new ConfigError('DISCORD_GUILD_ID is required');
-  const guildId = parseSnowflake(guildRaw, 'DISCORD_GUILD_ID');
+  let guildIds: string[] = [];
+  const guildEnv = env.DISCORD_GUILD_ID?.trim();
+  if (guildEnv) {
+    guildIds = snowflakeList(guildEnv, 'DISCORD_GUILD_ID');
+  } else if (file?.guildIds?.some((id) => id.trim())) {
+    guildIds = file.guildIds.map((id) => id.trim()).filter(Boolean).map((id) => parseSnowflake(id, 'guildIds'));
+  } else if (file?.guildId?.trim()) {
+    guildIds = [parseSnowflake(file.guildId, 'guildId')];
+  }
+  guildIds = [...new Set(guildIds)];
 
-  const channels: ChannelMap = {};
+  const channelOverrides: ChannelMap = {};
   for (const type of CONTENT_TYPES) {
     const envKey = `CHANNEL_${type.toUpperCase()}`;
     const raw = env[envKey]?.trim() || file?.channels?.[type]?.trim() || '';
     const id = optionalSnowflake(raw, envKey);
-    if (id) channels[type] = id;
-  }
-
-  if (Object.values(channels).every((id) => !id)) {
-    throw new ConfigError(
-      'Set at least one destination: CHANNEL_IMAGE, CHANNEL_VIDEO, CHANNEL_LINK, CHANNEL_FILE, CHANNEL_TEXT',
-    );
+    if (id) channelOverrides[type] = id;
   }
 
   let sourceChannelIds: string[] = [];
@@ -167,21 +185,26 @@ export function resolveConfig(env: Record<string, string | undefined>, file?: Fi
     logLevel = normalized;
   }
 
+  const dataDir = env.DATA_DIR?.trim() || file?.dataDir?.trim() || path.join(process.cwd(), 'data');
+
   return {
     token,
-    guildId,
+    guildIds,
     sourceChannelIds,
     deleteOriginal,
     routePlainText,
     embedWaitMs,
     logLevel,
-    channels,
+    channelOverrides,
+    channels: { ...channelOverrides },
+    categoryIds: [],
+    dataDir,
   };
 }
 
 export function configWarnings(config: AppConfig, fileRaw?: unknown): string[] {
   const warnings: string[] = [];
-  const destinations = configuredDestinationIds(config.channels);
+  const destinations = configuredDestinationIds(config.channelOverrides);
   for (const id of config.sourceChannelIds) {
     if (destinations.has(id)) {
       warnings.push(`Source channel ${id} is also a destination, so messages there are ignored`);

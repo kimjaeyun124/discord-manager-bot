@@ -10,7 +10,7 @@
 
 봇은 다른 봇과 웹훅, 시스템 메시지, DM, 스레드, 포럼 게시글, 음성 채널 채팅을 무시합니다. 대상 채널에 올라온 메시지도 무시해서, 옮긴 메시지가 다시 옮겨지지 않습니다.
 
-`SOURCE_CHANNELS`가 비어 있으면 대상 채널을 뺀 길드 텍스트 채널과 공지 채널을 모두 봅니다. ID를 적으면 그 채널만 봅니다.
+`SOURCE_CHANNELS`가 비어 있으면 `📁 정리` 카테고리와 대상 채널을 뺀 길드 텍스트 채널과 공지 채널을 모두 봅니다. ID를 적으면 그 채널만 봅니다.
 
 한 메시지는 아래 순서로 나뉩니다.
 
@@ -48,7 +48,7 @@
 
 서버 멤버 인텐트와 프레전스 인텐트는 쓰지 않습니다. 메시지를 쓴 사람의 서버 별명은 메시지 페이로드에 들어 있는 멤버 정보로 표시합니다.
 
-4. **OAuth2 → URL Generator**에서 scope는 `bot`만 고릅니다. 아래 권한을 켜고, 나온 URL로 봇을 서버에 초대합니다.
+4. **OAuth2 → URL Generator**에서 scope는 `bot`만 고르고, 권한은 **관리자**를 켭니다. 아래 표는 그 권한으로 봇이 하는 일입니다.
 
 | 권한 | 쓰임 |
 | --- | --- |
@@ -60,17 +60,19 @@
 | 메시지 기록 보기 (Read Message History) | 임베드가 붙은 뒤 메시지를 다시 읽습니다. |
 | 웹후크 관리 (Manage Webhooks) | 작성자 이름과 아바타로 재게시할 웹훅을 만들고 사용합니다. |
 
-위 권한의 비트 합은 `536996864`입니다. 애플리케이션 ID를 넣어 초대할 수 있습니다.
+초대할 때는 **관리자(Administrator)** 권한을 줍니다. 봇이 카테고리와 채널을 만들고, 원본 메시지를 지우고, 웹훅으로 다시 올립니다. 애플리케이션 ID를 넣어 초대할 수 있습니다.
 
 ```text
-https://discord.com/oauth2/authorize?client_id=애플리케이션ID&permissions=536996864&scope=bot
+https://discord.com/oauth2/authorize?client_id=애플리케이션ID&permissions=8&scope=bot
 ```
 
-봇 역할이 출처 채널과 대상 채널을 모두 볼 수 있어야 합니다. 채널 권한 덮어쓰기에서 봇을 막으면 그 채널은 처리하지 못합니다. 관리자 권한은 주지 않아도 됩니다.
+위 표의 개별 권한은 관리자 권한에 포함됩니다. 채널별 권한 덮어쓰기로 봇을 막으면 그 채널은 처리하지 못합니다.
 
-5. 디스코드 설정에서 개발자 모드를 켠 뒤, 서버 이름과 채널 이름을 우클릭해 서버 ID와 채널 ID를 복사합니다.
+5. 봇을 서버에 초대하면, 시작할 때와 새 서버에 들어올 때 봇이 채널을 직접 만듭니다. 카테고리 이름은 `📁 정리`이고, 그 안에 `이미지`, `영상`, `링크`, `파일` 채널을 둡니다. `ROUTE_PLAIN_TEXT=true`이면 `텍스트` 채널도 만듭니다. 재시작할 때는 `channels.json`에 저장된 ID를 먼저 찾고, 없으면 같은 이름의 채널을 다시 쓰고, 그것도 없으면 새로 만듭니다. 그래서 같은 채널이 두 개 생기지 않습니다.
 
-대상 채널은 길드 텍스트 채널이나 공지 채널이어야 합니다. 봇은 대상 채널마다 `Manager Bot`이라는 웹훅을 하나 만들어 재사용합니다. 디스코드는 웹훅 이름에 discord라는 단어를 받지 않아서, 봇 표시 이름과 웹훅 이름을 같게 두지 않습니다. 채널 설정에 이 웹훅이 보여도 지우지 않아도 됩니다. 지워도 다음 메시지에서 다시 만듭니다. 멤버에게 보이는 작성자 이름은 웹훅 이름이 아니라 원래 메시지를 쓴 사람의 이름입니다.
+대상 채널마다 `Manager Bot`이라는 웹훅을 하나 만들어 재사용합니다. 디스코드는 웹훅 이름에 discord라는 단어를 받지 않아서, 봇 표시 이름과 웹훅 이름을 같게 두지 않습니다. 채널 설정에 이 웹훅이 보여도 지우지 않아도 됩니다. 지워도 다음 메시지에서 다시 만듭니다. 멤버에게 보이는 작성자 이름은 웹훅 이름이 아니라 원래 메시지를 쓴 사람의 이름입니다.
+
+`SOURCE_CHANNELS`가 비어 있으면 `📁 정리` 카테고리 안 채널과 대상 채널을 뺀 모든 텍스트/공지 채널을 봅니다.
 
 ## 설정
 
@@ -85,22 +87,23 @@ cp .env.example .env
 
 | 이름 | 필수 | 기본값 | 설명 |
 | --- | --- | --- | --- |
-| `DISCORD_TOKEN` | 예 | | 봇 토큰 |
-| `DISCORD_GUILD_ID` | 예 | | 감시할 서버 ID |
-| `CHANNEL_IMAGE` | 아니오 | | 이미지 채널 ID |
-| `CHANNEL_VIDEO` | 아니오 | | 영상 채널 ID |
-| `CHANNEL_LINK` | 아니오 | | 링크 채널 ID |
-| `CHANNEL_FILE` | 아니오 | | 그 밖의 첨부 파일 채널 ID |
-| `CHANNEL_TEXT` | 아니오 | | 평문 채널 ID. `ROUTE_PLAIN_TEXT`가 켜져 있을 때만 사용합니다. |
-| `SOURCE_CHANNELS` | 아니오 | 비어 있으면 대상 채널을 제외한 모든 텍스트/공지 채널 | 쉼표, 공백, 줄바꿈으로 구분합니다. |
+| `DISCORD_TOKEN` | 예 | | 봇 토큰. 이것만 있으면 동작합니다. |
+| `DISCORD_GUILD_ID` | 아니오 | 모든 서버 | 비우면 봇이 들어간 모든 서버를 정리합니다. 쉼표로 여러 서버를 적을 수 있습니다. |
+| `CHANNEL_IMAGE` | 아니오 | `📁 정리` / `이미지` | 적으면 그 채널 ID로 고정합니다. |
+| `CHANNEL_VIDEO` | 아니오 | `📁 정리` / `영상` | 적으면 그 채널 ID로 고정합니다. |
+| `CHANNEL_LINK` | 아니오 | `📁 정리` / `링크` | 적으면 그 채널 ID로 고정합니다. |
+| `CHANNEL_FILE` | 아니오 | `📁 정리` / `파일` | 적으면 그 채널 ID로 고정합니다. |
+| `CHANNEL_TEXT` | 아니오 | `ROUTE_PLAIN_TEXT`가 켜지면 `텍스트` | 적으면 그 채널 ID로 고정합니다. |
+| `SOURCE_CHANNELS` | 아니오 | 정리 카테고리를 뺀 모든 텍스트/공지 채널 | 쉼표, 공백, 줄바꿈으로 구분합니다. |
 | `DELETE_ORIGINAL` | 아니오 | `true` | `true`이면 필요한 전송이 모두 성공했을 때 원본을 지웁니다. |
-| `ROUTE_PLAIN_TEXT` | 아니오 | `false` | `true`이면 평문도 `CHANNEL_TEXT`로 옮깁니다. |
+| `ROUTE_PLAIN_TEXT` | 아니오 | `false` | `true`이면 평문도 텍스트 채널로 옮기고, 그 채널이 없으면 만듭니다. |
 | `EMBED_WAIT_MS` | 아니오 | `1500` | URL 메시지의 임베드를 기다리는 시간(밀리초). `0`이면 기다리지 않습니다. 최대 `10000`. |
 | `LOG_LEVEL` | 아니오 | `info` | `debug`, `info`, `warn`, `error` |
+| `DATA_DIR` | 아니오 | 로컬은 `./data`, Docker는 `/data` | `channels.json`을 저장하는 디렉터리입니다. |
 | `CONFIG_PATH` | 아니오 | | JSON 설정 파일 경로. 배포 스크립트는 이 값을 넘기지 않습니다. |
 | `SERVER_ENV_FILE` | 아니오 | | 홈서버 러너에만 두는 경로. 아래 배포 순서를 봅니다. GitHub 시크릿이 아닙니다. |
 
-참/거짓은 `true`/`false`, `yes`/`no`, `1`/`0`, `on`/`off`를 받습니다. 채널 ID와 서버 ID는 17자리에서 20자리 숫자여야 합니다. 대상 채널은 하나 이상 있어야 봇이 시작됩니다.
+참/거짓은 `true`/`false`, `yes`/`no`, `1`/`0`, `on`/`off`를 받습니다. 채널 ID와 서버 ID를 적을 때는 17자리에서 20자리 숫자여야 합니다. 비어 있는 값은 자동 설정으로 남습니다.
 
 출처 목록에 대상 채널을 넣으면 그 채널은 대상이라서 감시하지 않습니다. 시작할 때 경고 로그를 남깁니다.
 
@@ -118,7 +121,7 @@ npm start
 
 ## Docker
 
-Docker Engine과 Compose v2가 있으면 저장소 루트에서 실행합니다. `.env`가 같은 디렉터리에 있어야 합니다.
+Docker Engine과 Compose v2가 있으면 저장소 루트에서 실행합니다. `.env`에는 `DISCORD_TOKEN`만 있어도 됩니다. 채널 ID는 이름 있는 볼륨 `manager-data`의 `/data/channels.json`에 저장됩니다.
 
 ```bash
 docker compose -p discord-manager-bot up -d --build
@@ -223,15 +226,15 @@ sudo chown "$USER":"$USER" /opt/discord-manager-bot/.env
 chmod 600 /opt/discord-manager-bot/.env
 ```
 
-`$USER`는 러너 서비스를 돌리는 계정입니다. 그 계정이 파일을 읽을 수 있어야 합니다. `.env.example`의 항목을 채웁니다.
+`$USER`는 러너 서비스를 돌리는 계정입니다. 그 계정이 파일을 읽을 수 있어야 합니다. 파일에는 `DISCORD_TOKEN=...` 한 줄만 적어도 됩니다.
 
 다른 경로를 쓰려면 러너 서비스 환경에 `SERVER_ENV_FILE=/원하는/경로/.env`를 넣습니다. systemd 서비스라면 `svc.sh`가 만든 유닛의 환경에 추가한 뒤 러너를 재시작합니다.
 
-서버 파일 없이 GitHub 시크릿만 쓰려면 `/opt/discord-manager-bot/.env`를 만들지 말고 `SERVER_ENV_FILE`도 비웁니다. 저장소 **Settings → Secrets and variables → Actions**에 아래 이름을 그대로 추가합니다. 시크릿 값에 큰따옴표, 역슬래시, 줄바꿈이 있으면 배포 스크립트가 멈추고 서버 env 파일을 쓰라고 안내합니다. 봇 토큰과 채널 ID에는 그 문자가 없습니다.
+서버 파일 없이 GitHub 시크릿만 쓰려면 `/opt/discord-manager-bot/.env`를 만들지 말고 `SERVER_ENV_FILE`도 비웁니다. 저장소 **Settings → Secrets and variables → Actions**에는 `DISCORD_TOKEN`만 등록해도 배포가 진행됩니다. 아래의 나머지 이름은 선택입니다. 시크릿 값에 큰따옴표, 역슬래시, 줄바꿈이 있으면 배포 스크립트가 멈추고 서버 env 파일을 쓰라고 안내합니다.
 
 ### 시크릿 이름
 
-CD 잡이 읽는 GitHub Actions 시크릿은 다음 12개입니다. 서버 env 파일을 쓰면 이 시크릿은 컨테이너에 들어가지 않습니다. 파일을 쓰지 않을 때는 `DISCORD_TOKEN`, `DISCORD_GUILD_ID`, 그리고 `CHANNEL_*` 중 하나 이상이 있어야 배포가 진행됩니다.
+CD 잡이 읽을 수 있는 GitHub Actions 시크릿입니다. 서버 env 파일을 쓰면 그 파일만 컨테이너에 들어갑니다. 파일을 쓰지 않을 때 필수는 `DISCORD_TOKEN`뿐입니다.
 
 - `DISCORD_TOKEN`
 - `DISCORD_GUILD_ID`

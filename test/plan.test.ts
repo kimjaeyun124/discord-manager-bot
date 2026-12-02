@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { planRoute } from '../src/plan.js';
-import { CHANNELS, makeConfig, makeMeta, snap } from './fixtures.js';
+import { CHANNELS, makeConfig, makeMeta, snap, SOURCE } from './fixtures.js';
 
 describe('planRoute', () => {
   it('ignores bots, system messages, other guilds, threads, destinations, and unlisted sources', () => {
@@ -14,6 +14,20 @@ describe('planRoute', () => {
       'unsupported-channel',
     );
     expect(planRoute(snapshot, makeMeta({ channelId: CHANNELS.image }), makeConfig()).ignoreReason).toBe('destination');
+    expect(
+      planRoute(snapshot, makeMeta({ parentId: '100000000000000070' }), makeConfig({ categoryIds: ['100000000000000070'] }))
+        .ignoreReason,
+    ).toBe('destination');
+    expect(
+      planRoute(
+        snap({ content: 'https://example.com' }),
+        makeMeta({ parentId: '100000000000000070' }),
+        makeConfig({ categoryIds: ['100000000000000070'], sourceChannelIds: [SOURCE] }),
+      ).deliveries.map((delivery) => delivery.type),
+    ).toEqual(['link']);
+    expect(
+      planRoute(snapshot, makeMeta({ guildId: '100000000000000099' }), makeConfig({ guildIds: [] })).ignoreReason,
+    ).toBe('nothing-to-route');
     expect(
       planRoute(snapshot, makeMeta(), makeConfig({ sourceChannelIds: ['100000000000000077'] })).ignoreReason,
     ).toBe('not-source');

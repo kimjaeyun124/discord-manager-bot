@@ -12,7 +12,8 @@ import { shouldWaitForEmbed } from './classify.js';
 import { executeRoute, type SentHandle } from './execute.js';
 import { expandDeliveries, type NamedFile, type OutboundPayload } from './format.js';
 import { logger } from './logger.js';
-import { planRoute, precheck } from './plan.js';
+import { planRoute, precheck, prefilter } from './plan.js';
+import type { DestinationDirectory } from './provision.js';
 import { toSnapshot } from './snapshot.js';
 import type { AppConfig, MessageMeta } from './types.js';
 
@@ -42,11 +43,13 @@ function snapshotFrom(message: Message) {
 }
 
 function metaFrom(message: Message): MessageMeta {
+  const parentId = 'parentId' in message.channel && typeof message.channel.parentId === 'string' ? message.channel.parentId : null;
   return {
     authorIsBot: message.author.bot,
     system: message.system,
     guildId: message.guildId,
     channelId: message.channelId,
+    parentId,
     channelKind: isRoutableGuildChannel(message.channel.type) ? 'guild-text' : 'other',
   };
 }
@@ -145,7 +148,7 @@ async function deliver(channel: HookChannel, payload: OutboundPayload): Promise<
   }
 }
 
-export async function routeMessage(message: Message, config: AppConfig): Promise<void> {
+export async function routeMessage(message: Message, config: AppConfig, directory: DestinationDirectory): Promise<void> {
   let current = message;
   if (current.partial) {
     try {
@@ -160,10 +163,36 @@ export async function routeMessage(message: Message, config: AppConfig): Promise
     }
   }
 
-  const early = precheck(metaFrom(current), config);
-  if (early) {
+  const meta = metaFrom(current);
+  const screened = prefilter(meta, config);
+  if (screened) {
     logger.debug('ignored message', {
-      reason: early,
+      reason: screened,
+      messageId: current.id,
+      channelId: current.channelId,
+    });
+    return;
+  }
+
+  let routing = config;
+  if (current.guildId) {
+    try {
+      const prepared = await directory.prepare(current.guildId);
+      routing = { ...config, channels: prepared.channels, categoryIds: prepared.categoryIds };
+    } catch (error) {
+      logger.error('failed to prepare destination channels', {
+        guildId: current.guildId,
+        messageId: current.id,
+        err: error instanceof Error ? error.message : String(error),
+      });
+      return;
+    }
+  }
+
+  const blocked = precheck(meta, routing);
+  if (blocked) {
+    logger.debug('ignored message', {
+      reason: blocked,
       messageId: current.id,
       channelId: current.channelId,
     });
@@ -185,8 +214,8 @@ export async function routeMessage(message: Message, config: AppConfig): Promise
     }
   }
 
-  const meta = metaFrom(current);
-  const plan = planRoute(snapshot, meta, config);
+  const freshMeta = metaFrom(current);
+  const plan = planRoute(snapshot, freshMeta, routing);
   if (plan.ignoreReason === 'missing-destination') {
     logger.warn('left the message in place because a destination channel is not configured', {
       messageId: current.id,
@@ -209,7 +238,7 @@ export async function routeMessage(message: Message, config: AppConfig): Promise
     plan,
     authorName: authorLabel(current),
     avatarURL: authorAvatar(current),
-    guildId: config.guildId,
+    guildId: current.guildId ?? '',
     sourceChannelId: current.channelId,
   });
 

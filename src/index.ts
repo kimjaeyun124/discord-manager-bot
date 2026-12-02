@@ -1,11 +1,13 @@
-import { Client, GatewayIntentBits, type Channel, type ClientEvents } from 'discord.js';
+import path from 'node:path';
+
+import { Client, GatewayIntentBits } from 'discord.js';
 import dotenv from 'dotenv';
 
-import { isRoutableGuildChannel } from './channels.js';
 import { loadConfig } from './config.js';
 import { logger, setLogLevel } from './logger.js';
+import { createDestinationDirectory } from './provision.js';
 import { routeMessage } from './router.js';
-import { CONTENT_TYPES, type AppConfig } from './types.js';
+import { JsonChannelStore } from './store.js';
 
 dotenv.config({ override: false });
 
@@ -17,48 +19,55 @@ const client = new Client({
   intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent],
 });
 
+const store = new JsonChannelStore(path.join(config.dataDir, 'channels.json'));
+const directory = createDestinationDirectory(client, config, store);
+
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => {
     setTimeout(resolve, ms);
   });
 }
 
-async function logDestinations(readyClient: Client<true>, appConfig: AppConfig): Promise<void> {
-  const guild = await readyClient.guilds.fetch(appConfig.guildId).catch(() => null);
-  if (!guild) {
-    logger.error('the bot cannot see the configured guild', { guildId: appConfig.guildId });
-  } else {
-    logger.info('connected', { user: readyClient.user.tag, guild: guild.name, guildId: guild.id });
-  }
-
-  for (const type of CONTENT_TYPES) {
-    const channelId = appConfig.channels[type];
-    if (!channelId) continue;
-    const channel = await readyClient.channels.fetch(channelId).catch(() => null);
-    if (!channel || !isDestination(channel)) {
-      logger.error('destination channel is missing or is not a text channel', { type, channelId });
-      continue;
+async function prepareJoinedGuilds(readyClient: Client<true>): Promise<void> {
+  logger.info('connected', { user: readyClient.user.tag });
+  const guilds = await readyClient.guilds.fetch();
+  for (const [guildId] of guilds) {
+    try {
+      const prepared = await directory.prepare(guildId);
+      logger.info('guild ready', {
+        guildId,
+        categoryIds: prepared.categoryIds,
+        channels: prepared.channels,
+      });
+    } catch (error) {
+      logger.error('failed to prepare guild', {
+        guildId,
+        err: error instanceof Error ? error.message : String(error),
+      });
     }
-    if (channel.guildId !== appConfig.guildId) {
-      logger.error('destination channel belongs to a different guild', { type, channelId });
-      continue;
-    }
-    logger.info('destination ready', { type, channelId });
   }
 }
 
-function isDestination(channel: Channel): channel is Channel & { guildId: string } {
-  return isRoutableGuildChannel(channel.type) && 'guildId' in channel && typeof channel.guildId === 'string';
-}
+client.once('clientReady', (readyClient) => {
+  void prepareJoinedGuilds(readyClient);
+});
 
-const onReady: (...args: ClientEvents['clientReady']) => void = (readyClient) => {
-  void logDestinations(readyClient, config);
-};
-
-client.once('clientReady', onReady);
+client.on('guildCreate', (guild) => {
+  void directory.prepare(guild.id).then(
+    (prepared) => {
+      logger.info('joined guild', { guildId: guild.id, channels: prepared.channels });
+    },
+    (error: unknown) => {
+      logger.error('failed to prepare a new guild', {
+        guildId: guild.id,
+        err: error instanceof Error ? error.message : String(error),
+      });
+    },
+  );
+});
 
 client.on('messageCreate', (message) => {
-  void routeMessage(message, config);
+  void routeMessage(message, config, directory);
 });
 
 client.on('error', (error) => {

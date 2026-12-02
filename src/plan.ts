@@ -19,14 +19,29 @@ export function configuredDestinationIds(channels: ChannelMap): Set<string> {
   return ids;
 }
 
-export function precheck(meta: MessageMeta, config: AppConfig): IgnoreReason | null {
+/** Filters that do not need the guild's created channels. */
+export function prefilter(meta: MessageMeta, config: AppConfig): IgnoreReason | null {
   if (meta.authorIsBot) return 'bot';
   if (meta.system) return 'system';
-  if (!meta.guildId || meta.guildId !== config.guildId) return 'guild';
+  if (!meta.guildId) return 'guild';
+  if (config.guildIds.length > 0 && !config.guildIds.includes(meta.guildId)) return 'guild';
   if (meta.channelKind !== 'guild-text') return 'unsupported-channel';
-  if (configuredDestinationIds(config.channels).has(meta.channelId)) return 'destination';
   if (config.sourceChannelIds.length > 0 && !config.sourceChannelIds.includes(meta.channelId)) {
     return 'not-source';
+  }
+  return null;
+}
+
+export function precheck(meta: MessageMeta, config: AppConfig): IgnoreReason | null {
+  const early = prefilter(meta, config);
+  if (early) return early;
+  if (configuredDestinationIds(config.channels).has(meta.channelId)) return 'destination';
+  if (
+    config.sourceChannelIds.length === 0 &&
+    meta.parentId &&
+    config.categoryIds.includes(meta.parentId)
+  ) {
+    return 'destination';
   }
   return null;
 }

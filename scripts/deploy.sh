@@ -41,14 +41,6 @@ write_secret_env() {
     echo "DISCORD_TOKEN is empty. Create ${DEFAULT_ENV_FILE} or set the GitHub Actions secret." >&2
     exit 1
   fi
-  if [[ -z "${DISCORD_GUILD_ID:-}" ]]; then
-    echo "DISCORD_GUILD_ID is empty. Create ${DEFAULT_ENV_FILE} or set the GitHub Actions secret." >&2
-    exit 1
-  fi
-  if [[ -z "${CHANNEL_IMAGE:-}${CHANNEL_VIDEO:-}${CHANNEL_LINK:-}${CHANNEL_FILE:-}${CHANNEL_TEXT:-}" ]]; then
-    echo "Set at least one CHANNEL_IMAGE, CHANNEL_VIDEO, CHANNEL_LINK, CHANNEL_FILE, or CHANNEL_TEXT secret." >&2
-    exit 1
-  fi
   local key
   for key in DISCORD_TOKEN DISCORD_GUILD_ID CHANNEL_IMAGE CHANNEL_VIDEO CHANNEL_LINK CHANNEL_FILE CHANNEL_TEXT SOURCE_CHANNELS DELETE_ORIGINAL ROUTE_PLAIN_TEXT EMBED_WAIT_MS LOG_LEVEL; do
     reject_unsafe_value "$key" "${!key:-}"
@@ -56,7 +48,7 @@ write_secret_env() {
   umask 077
   {
     printf 'DISCORD_TOKEN=%s\n' "$(quote_env "${DISCORD_TOKEN}")"
-    printf 'DISCORD_GUILD_ID=%s\n' "$(quote_env "${DISCORD_GUILD_ID}")"
+    printf 'DISCORD_GUILD_ID=%s\n' "$(quote_env "${DISCORD_GUILD_ID:-}")"
     printf 'CHANNEL_IMAGE=%s\n' "$(quote_env "${CHANNEL_IMAGE:-}")"
     printf 'CHANNEL_VIDEO=%s\n' "$(quote_env "${CHANNEL_VIDEO:-}")"
     printf 'CHANNEL_LINK=%s\n' "$(quote_env "${CHANNEL_LINK:-}")"
@@ -112,18 +104,6 @@ else
 fi
 
 require_nonempty DISCORD_TOKEN
-require_nonempty DISCORD_GUILD_ID
-
-destination_found=0
-for key in CHANNEL_IMAGE CHANNEL_VIDEO CHANNEL_LINK CHANNEL_FILE CHANNEL_TEXT; do
-  if [[ -n "$(raw_value "$key")" ]]; then
-    destination_found=1
-  fi
-done
-if [[ "$destination_found" -ne 1 ]]; then
-  echo "Set at least one of CHANNEL_IMAGE, CHANNEL_VIDEO, CHANNEL_LINK, CHANNEL_FILE, CHANNEL_TEXT." >&2
-  exit 1
-fi
 
 if docker compose version >/dev/null 2>&1; then
   compose=(docker compose)

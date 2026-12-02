@@ -69,7 +69,11 @@ describe('GitHub Actions workflows', () => {
     expect(script).toContain('bash scripts/deploy.sh');
   });
 
-  it('has a bash-valid deploy script', () => {
+  it('has a bash-valid deploy script that only requires the bot token', () => {
+    const script = readFileSync(path.join(root, 'scripts', 'deploy.sh'), 'utf8');
     execFileSync('bash', ['-n', path.join(root, 'scripts', 'deploy.sh')], { stdio: 'pipe' });
+    expect(script).toContain('DISCORD_TOKEN is empty');
+    expect(script).not.toContain('DISCORD_GUILD_ID is empty');
+    expect(script).not.toContain('Set at least one CHANNEL_');
   });
 });

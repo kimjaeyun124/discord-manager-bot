@@ -17,12 +17,15 @@ export function makeConfig(
   const { channels, ...rest } = overrides;
   return {
     token: 'test-token',
-    guildId: GUILD,
+    guildIds: [GUILD],
     sourceChannelIds: [],
     deleteOriginal: true,
     routePlainText: false,
     embedWaitMs: 0,
     logLevel: 'error',
+    channelOverrides: {},
+    categoryIds: [],
+    dataDir: './data',
     ...rest,
     channels: { ...CHANNELS, ...channels },
   };
@@ -34,6 +37,7 @@ export function makeMeta(overrides: Partial<MessageMeta> = {}): MessageMeta {
     system: false,
     guildId: GUILD,
     channelId: SOURCE,
+    parentId: null,
     channelKind: 'guild-text',
     ...overrides,
   };
