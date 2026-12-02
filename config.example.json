@@ -2,7 +2,7 @@
   "guildIds": [],
   "sourceChannels": [],
   "deleteOriginal": true,
-  "routePlainText": false,
+  "routePlainText": true,
   "embedWaitMs": 1500,
   "logLevel": "info",
   "channels": {

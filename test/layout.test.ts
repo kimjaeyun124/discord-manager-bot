@@ -56,7 +56,14 @@ describe('planGuildLayout', () => {
 });
 
 describe('managedTypes', () => {
-  it('skips plain text unless routing is on, and skips overrides', () => {
+  it('includes the text channel by default and skips it when routing is off', () => {
+    expect(managedTypes({ routePlainText: true, channelOverrides: {} })).toEqual([
+      'image',
+      'video',
+      'link',
+      'file',
+      'text',
+    ]);
     expect(managedTypes({ routePlainText: false, channelOverrides: {} })).toEqual(['image', 'video', 'link', 'file']);
     expect(managedTypes({ routePlainText: true, channelOverrides: { image: IMAGE } })).toEqual([
       'video',
@@ -64,5 +71,21 @@ describe('managedTypes', () => {
       'file',
       'text',
     ]);
+  });
+});
+
+describe('planGuildLayout for an existing guild', () => {
+  it('creates only the missing text channel when channels.json has no text id', () => {
+    const plan = planGuildLayout({
+      stored: { categoryId: CATEGORY, channels: { image: IMAGE } },
+      channels: [
+        { id: CATEGORY, name: CATEGORY_NAME, kind: 'category', parentId: null },
+        text(IMAGE, DEFAULT_CHANNEL_NAMES.image, CATEGORY),
+      ],
+      types: ['image', 'video', 'link', 'file', 'text'],
+    });
+    expect(plan.createCategory).toBe(false);
+    expect(plan.channels.image).toBe(IMAGE);
+    expect(plan.createChannels).toContain('text');
   });
 });
