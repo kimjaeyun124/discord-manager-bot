@@ -1,0 +1,13 @@
+.git
+.github
+node_modules
+dist
+coverage
+test
+*.md
+.env
+.env.*
+config.json
+eslint.config.js
+vitest.config.ts
+tsconfig.test.json

@@ -1,0 +1,23 @@
+name: discord-manager-bot
+
+services:
+  bot:
+    build: .
+    image: discord-manager-bot:local
+    container_name: discord-manager-bot
+    env_file:
+      - .env
+    environment:
+      DATA_DIR: /data
+    volumes:
+      - manager-data:/data
+    restart: unless-stopped
+    stop_grace_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+volumes:
+  manager-data:
