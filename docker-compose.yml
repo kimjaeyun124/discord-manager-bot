@@ -1,0 +1,16 @@
+name: discord-sorter-bot
+
+services:
+  bot:
+    build: .
+    image: discord-sorter-bot:local
+    container_name: discord-sorter-bot
+    env_file:
+      - .env
+    restart: unless-stopped
+    stop_grace_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"

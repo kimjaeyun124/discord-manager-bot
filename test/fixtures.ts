@@ -1,0 +1,49 @@
+import type { AppConfig, MessageMeta, MessageSnapshot } from '../src/types.js';
+
+export const GUILD = '100000000000000001';
+export const SOURCE = '100000000000000002';
+
+export const CHANNELS = {
+  image: '100000000000000011',
+  video: '100000000000000012',
+  link: '100000000000000013',
+  file: '100000000000000014',
+  text: '100000000000000015',
+} as const;
+
+export function makeConfig(
+  overrides: Partial<Omit<AppConfig, 'channels'>> & { channels?: Partial<AppConfig['channels']> } = {},
+): AppConfig {
+  const { channels, ...rest } = overrides;
+  return {
+    token: 'test-token',
+    guildId: GUILD,
+    sourceChannelIds: [],
+    deleteOriginal: true,
+    routePlainText: false,
+    embedWaitMs: 0,
+    logLevel: 'error',
+    ...rest,
+    channels: { ...CHANNELS, ...channels },
+  };
+}
+
+export function makeMeta(overrides: Partial<MessageMeta> = {}): MessageMeta {
+  return {
+    authorIsBot: false,
+    system: false,
+    guildId: GUILD,
+    channelId: SOURCE,
+    channelKind: 'guild-text',
+    ...overrides,
+  };
+}
+
+export function snap(overrides: Partial<MessageSnapshot> = {}): MessageSnapshot {
+  return {
+    content: '',
+    attachments: [],
+    embeds: [],
+    ...overrides,
+  };
+}

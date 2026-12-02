@@ -1,0 +1,15 @@
+{
+  "guildId": "",
+  "sourceChannels": [],
+  "deleteOriginal": true,
+  "routePlainText": false,
+  "embedWaitMs": 1500,
+  "logLevel": "info",
+  "channels": {
+    "image": "",
+    "video": "",
+    "link": "",
+    "file": "",
+    "text": ""
+  }
+}
