@@ -2,7 +2,16 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { configuredDestinationIds } from './plan.js';
-import { CONTENT_TYPES, type AppConfig, type ChannelMap, type ContentType, type LogLevel } from './types.js';
+import {
+  CONTENT_TYPES,
+  DRIVE_UPLOAD_TYPES,
+  type AppConfig,
+  type ChannelMap,
+  type ContentType,
+  type DriveSettings,
+  type DriveUploadType,
+  type LogLevel,
+} from './types.js';
 
 export interface FileConfig {
   guildId?: string;
@@ -28,6 +37,10 @@ export class ConfigError extends Error {
 
 function isContentType(value: string): value is ContentType {
   return (CONTENT_TYPES as readonly string[]).includes(value);
+}
+
+function isDriveUploadType(value: string): value is DriveUploadType {
+  return (DRIVE_UPLOAD_TYPES as readonly string[]).includes(value);
 }
 
 function isLogLevel(value: string): value is LogLevel {
@@ -126,6 +139,64 @@ function snowflakeList(value: string, label: string): string[] {
   return [...new Set(value.split(/[\s,]+/).filter(Boolean).map((id) => parseSnowflake(id, label)))];
 }
 
+function parseDriveFolderId(raw: string | undefined): string {
+  const trimmed = raw?.trim() ?? '';
+  if (!trimmed) return '';
+  const fromFolder = trimmed.match(/\/folders\/([a-zA-Z0-9_-]+)/);
+  const folderId = fromFolder?.[1];
+  if (folderId) return folderId;
+  const fromQuery = trimmed.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+  const queryId = fromQuery?.[1];
+  if (queryId) return queryId;
+  if (!/^[a-zA-Z0-9_-]+$/.test(trimmed)) throw new ConfigError('DRIVE_FOLDER_ID must be a Drive folder id');
+  return trimmed;
+}
+
+function parseDriveUploadTypes(raw: string | undefined): DriveUploadType[] {
+  if (raw === undefined || raw.trim() === '') return ['file'];
+  const types: DriveUploadType[] = [];
+  for (const part of raw.split(',')) {
+    const value = part.trim().toLowerCase();
+    if (!value) continue;
+    if (!isDriveUploadType(value)) {
+      throw new ConfigError('DRIVE_UPLOAD_TYPES must be a list of file, image, or video');
+    }
+    if (!types.includes(value)) types.push(value);
+  }
+  if (types.length === 0) throw new ConfigError('DRIVE_UPLOAD_TYPES must be a list of file, image, or video');
+  return types;
+}
+
+function resolveDrive(env: Record<string, string | undefined>): DriveSettings {
+  const clientId = env.GOOGLE_CLIENT_ID?.trim() ?? '';
+  const clientSecret = env.GOOGLE_CLIENT_SECRET?.trim() ?? '';
+  const refreshToken = env.GOOGLE_REFRESH_TOKEN?.trim() ?? '';
+  const enabled = Boolean(clientId && clientSecret && refreshToken);
+  return {
+    enabled,
+    clientId: enabled ? clientId : '',
+    clientSecret: enabled ? clientSecret : '',
+    refreshToken: enabled ? refreshToken : '',
+    folderId: parseDriveFolderId(env.DRIVE_FOLDER_ID),
+    uploadTypes: parseDriveUploadTypes(env.DRIVE_UPLOAD_TYPES),
+  };
+}
+
+export function driveEnvWarnings(env: Record<string, string | undefined>): string[] {
+  const present = ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'GOOGLE_REFRESH_TOKEN'].filter((key) => env[key]?.trim());
+  if (present.length > 0 && present.length < 3) {
+    return [
+      'Google Drive backup is off because GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, and GOOGLE_REFRESH_TOKEN must all be set',
+    ];
+  }
+  if (present.length === 0 && (env.DRIVE_FOLDER_ID?.trim() || env.DRIVE_UPLOAD_TYPES?.trim())) {
+    return [
+      'Google Drive backup is off until GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, and GOOGLE_REFRESH_TOKEN are set',
+    ];
+  }
+  return [];
+}
+
 export function resolveConfig(env: Record<string, string | undefined>, file?: FileConfig): AppConfig {
   const token = env.DISCORD_TOKEN?.trim() ?? '';
   if (!token) throw new ConfigError('DISCORD_TOKEN is required');
@@ -199,6 +270,7 @@ export function resolveConfig(env: Record<string, string | undefined>, file?: Fi
     channels: { ...channelOverrides },
     categoryIds: [],
     dataDir,
+    drive: resolveDrive(env),
   };
 }
 
@@ -214,6 +286,19 @@ export function configWarnings(config: AppConfig, fileRaw?: unknown): string[] {
     const obj = fileRaw as Record<string, unknown>;
     if ('token' in obj || 'discordToken' in obj || 'DISCORD_TOKEN' in obj) {
       warnings.push('A token in the config file is ignored. Set DISCORD_TOKEN in the environment');
+    }
+    const googleKeys = [
+      'GOOGLE_CLIENT_ID',
+      'GOOGLE_CLIENT_SECRET',
+      'GOOGLE_REFRESH_TOKEN',
+      'googleClientId',
+      'googleClientSecret',
+      'googleRefreshToken',
+      'clientSecret',
+      'refreshToken',
+    ];
+    if (googleKeys.some((key) => key in obj)) {
+      warnings.push('Google credentials in the config file are ignored. Set them in the environment');
     }
   }
   return warnings;
@@ -241,7 +326,7 @@ export function loadConfigFrom(env: Record<string, string | undefined>): { confi
   }
 
   const config = resolveConfig(env, file);
-  return { config, warnings: configWarnings(config, raw) };
+  return { config, warnings: [...configWarnings(config, raw), ...driveEnvWarnings(env)] };
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): { config: AppConfig; warnings: string[] } {

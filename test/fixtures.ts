@@ -26,6 +26,14 @@ export function makeConfig(
     channelOverrides: {},
     categoryIds: [],
     dataDir: './data',
+    drive: {
+      enabled: false,
+      clientId: '',
+      clientSecret: '',
+      refreshToken: '',
+      folderId: '',
+      uploadTypes: ['file'],
+    },
     ...rest,
     channels: { ...CHANNELS, ...channels },
   };

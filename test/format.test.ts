@@ -89,5 +89,9 @@ describe('expandDeliveries', () => {
     expect(items[1]?.payload.files).toHaveLength(1);
     expect(items[1]?.payload.content.includes('album')).toBe(false);
     expect(items[0]?.channelId).toBe(items[1]?.channelId);
+    expect(items[0]?.sources).toHaveLength(10);
+    expect(items[1]?.sources?.[0]?.index).toBe(10);
+    expect(items[0]?.sources?.[0]?.routeType).toBe('image');
+    expect(items[0]?.sources?.[0]?.mimeType).toBe('image/png');
   });
 });

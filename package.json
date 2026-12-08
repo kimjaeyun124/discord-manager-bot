@@ -12,7 +12,8 @@
     "typecheck": "tsc -p tsconfig.test.json --noEmit",
     "start": "node --enable-source-maps dist/index.js",
     "lint": "eslint .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "drive:auth": "node scripts/google-drive-auth.mjs"
   },
   "repository": {
     "type": "git",

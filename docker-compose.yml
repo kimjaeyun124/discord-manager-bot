@@ -6,6 +6,7 @@ services:
     image: discord-manager-bot:local
     container_name: discord-manager-bot
     env_file:
+      # Optional Google Drive settings are read from this file. Missing OAuth values leave backup off.
       - .env
     environment:
       # Plain text is routed unless .env sets ROUTE_PLAIN_TEXT=false.
