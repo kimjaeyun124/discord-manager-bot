@@ -77,6 +77,9 @@ describe('GitHub Actions workflows', () => {
     expect(script).not.toContain('Set at least one CHANNEL_');
     expect(script).toContain('GOOGLE_REFRESH_TOKEN');
     expect(script).toContain('DRIVE_UPLOAD_TYPES');
+    expect(script).toContain('BACKFILL_LIMIT');
+    expect(script).toContain('LOG_CHANNEL_ID');
+    expect(script).not.toContain('BACKFILL_LIMIT is missing');
     expect(script).not.toContain('GOOGLE_REFRESH_TOKEN is missing');
     expect(script).not.toContain('GOOGLE_CLIENT_ID is missing');
   });
@@ -91,5 +94,14 @@ describe('GitHub Actions workflows', () => {
     expect(script).toContain("authUrl.searchParams.set('prompt', 'consent')");
     expect(script).not.toContain('console.log(tokens.access_token');
     expect(script).not.toContain('console.log(accessToken');
+  });
+
+  it('checks gateway health from the heartbeat file', () => {
+    const dockerfile = readFileSync(path.join(root, 'Dockerfile'), 'utf8');
+    const compose = readFileSync(path.join(root, 'docker-compose.yml'), 'utf8');
+    expect(dockerfile).toContain('HEALTHCHECK');
+    expect(dockerfile).toContain('/healthy');
+    expect(compose).toContain('healthcheck:');
+    expect(compose).toContain('/healthy');
   });
 });

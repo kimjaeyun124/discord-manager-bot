@@ -42,8 +42,12 @@ function isUploadType(value: string): value is DriveUploadType {
 }
 
 export function withRepostedFiles(sources: readonly DeliverySource[], reposted: readonly RepostedFile[]): DeliverySource[] {
-  return sources.map((source, index) => {
-    const fresh = reposted[index];
+  let attached = 0;
+  return sources.map((source) => {
+    // Oversized files were not uploaded to Discord, so the repost has no fresh URL for them.
+    if (source.oversized) return source;
+    const fresh = reposted[attached];
+    attached += 1;
     if (!fresh?.url) return source;
     const mime = fresh.contentType?.split(';')[0]?.trim().toLowerCase();
     return {

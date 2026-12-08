@@ -89,6 +89,10 @@ export interface AppConfig {
   categoryIds: string[];
   dataDir: string;
   drive: DriveSettings;
+  /** Messages replayed per source channel on startup. 0 disables backfill. */
+  backfillLimit: number;
+  /** Empty disables Discord error notifications. */
+  logChannelId: string;
 }
 
 export type IgnoreReason =

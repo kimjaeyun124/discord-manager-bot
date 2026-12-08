@@ -258,6 +258,18 @@ export function resolveConfig(env: Record<string, string | undefined>, file?: Fi
 
   const dataDir = env.DATA_DIR?.trim() || file?.dataDir?.trim() || path.join(process.cwd(), 'data');
 
+  let backfillLimit = 50;
+  const backfillRaw = env.BACKFILL_LIMIT;
+  if (backfillRaw !== undefined && backfillRaw.trim() !== '') {
+    if (!/^\d+$/.test(backfillRaw.trim())) throw new ConfigError('BACKFILL_LIMIT must be an integer');
+    backfillLimit = Number(backfillRaw.trim());
+  }
+  if (!Number.isInteger(backfillLimit) || backfillLimit < 0 || backfillLimit > 1000) {
+    throw new ConfigError('BACKFILL_LIMIT must be between 0 and 1000');
+  }
+
+  const logChannelId = optionalSnowflake(env.LOG_CHANNEL_ID, 'LOG_CHANNEL_ID') ?? '';
+
   return {
     token,
     guildIds,
@@ -271,6 +283,8 @@ export function resolveConfig(env: Record<string, string | undefined>, file?: Fi
     categoryIds: [],
     dataDir,
     drive: resolveDrive(env),
+    backfillLimit,
+    logChannelId,
   };
 }
 

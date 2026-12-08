@@ -41,6 +41,14 @@ function scrubValue(value: unknown): unknown {
   return value;
 }
 
+let errorNotifier: ((line: string) => void) | null = null;
+let notifying = false;
+
+/** Optional hook for error lines. The hook must not call logger.error again. */
+export function setErrorNotifier(notifier: ((line: string) => void) | null): void {
+  errorNotifier = notifier;
+}
+
 export function log(level: LogLevel, message: string, fields?: Record<string, unknown>): void {
   if (RANK[level] < RANK[currentLevel]) return;
   const entry = {
@@ -53,6 +61,16 @@ export function log(level: LogLevel, message: string, fields?: Record<string, un
   if (level === 'error') console.error(line);
   else if (level === 'warn') console.warn(line);
   else console.log(line);
+  if (level === 'error' && errorNotifier && !notifying) {
+    notifying = true;
+    try {
+      errorNotifier(line);
+    } catch {
+      // A broken notifier must not take down routing.
+    } finally {
+      notifying = false;
+    }
+  }
 }
 
 export const logger = {

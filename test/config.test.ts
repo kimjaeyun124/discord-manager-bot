@@ -29,6 +29,8 @@ describe('resolveConfig', () => {
     expect(config.drive.refreshToken).toBe('');
     expect(config.drive.uploadTypes).toEqual(['file']);
     expect(config.drive.folderId).toBe('');
+    expect(config.backfillLimit).toBe(50);
+    expect(config.logChannelId).toBe('');
   });
 
   it('treats guild and channel ids as optional overrides', () => {
@@ -71,6 +73,9 @@ describe('resolveConfig', () => {
     expect(() => resolveConfig({ DISCORD_TOKEN: TOKEN, EMBED_WAIT_MS: '10001' })).toThrow(/EMBED_WAIT_MS/);
     expect(() => resolveConfig({ DISCORD_TOKEN: TOKEN, DELETE_ORIGINAL: 'maybe' })).toThrow(/boolean/);
     expect(() => resolveConfig({ DISCORD_TOKEN: TOKEN, LOG_LEVEL: 'verbose' })).toThrow(/LOG_LEVEL/);
+    expect(() => resolveConfig({ DISCORD_TOKEN: TOKEN, BACKFILL_LIMIT: '1001' })).toThrow(/BACKFILL_LIMIT/);
+    expect(() => resolveConfig({ DISCORD_TOKEN: TOKEN, LOG_CHANNEL_ID: 'nope' })).toThrow(/LOG_CHANNEL_ID/);
+    expect(resolveConfig({ DISCORD_TOKEN: TOKEN, BACKFILL_LIMIT: '0' }).backfillLimit).toBe(0);
   });
 });
 

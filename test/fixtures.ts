@@ -34,6 +34,8 @@ export function makeConfig(
       folderId: '',
       uploadTypes: ['file'],
     },
+    backfillLimit: 50,
+    logChannelId: '',
     ...rest,
     channels: { ...CHANNELS, ...channels },
   };

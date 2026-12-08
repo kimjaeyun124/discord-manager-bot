@@ -8,8 +8,10 @@ import {
 } from 'discord.js';
 
 import { isRoutableGuildChannel, WEBHOOK_NAME } from './channels.js';
+import type { ChannelSendQueue } from './channel-queue.js';
 import { shouldWaitForEmbed } from './classify.js';
 import type { DriveBackupScheduler } from './drive-backup.js';
+import { shouldDeleteOriginal, uploadLimitBytes } from './limits.js';
 import { executeRoute, type SentAttachment, type SentHandle } from './execute.js';
 import { expandDeliveries, messageJumpUrl, placeDriveNote, type NamedFile, type OutboundPayload } from './format.js';
 import { logger } from './logger.js';
@@ -207,6 +209,13 @@ async function deliver(channel: HookChannel, payload: OutboundPayload): Promise<
   }
 }
 
+export type RouteResult = 'unread' | 'retry' | 'ignored' | 'routed' | 'failed';
+
+/** Advance the backfill cursor after a decision. Unread and retry stay put so the next startup can try again. */
+export function shouldAdvanceCursor(result: RouteResult): boolean {
+  return result === 'ignored' || result === 'routed' || result === 'failed';
+}
+
 function sourceChannelName(message: Message): string | undefined {
   if ('name' in message.channel && typeof message.channel.name === 'string' && message.channel.name.trim()) {
     return message.channel.name.trim();
@@ -219,18 +228,19 @@ export async function routeMessage(
   config: AppConfig,
   directory: DestinationDirectory,
   drive: DriveBackupScheduler | null = null,
-): Promise<void> {
+  sends?: ChannelSendQueue,
+): Promise<RouteResult> {
   let current = message;
   if (current.partial) {
     try {
       current = await current.fetch();
     } catch (error) {
-      if (isUnknownMessage(error)) return;
+      if (isUnknownMessage(error)) return 'unread';
       logger.warn('failed to fetch a partial message', {
         messageId: message.id,
         err: error instanceof Error ? error.message : String(error),
       });
-      return;
+      return 'unread';
     }
   }
 
@@ -242,7 +252,7 @@ export async function routeMessage(
       messageId: current.id,
       channelId: current.channelId,
     });
-    return;
+    return 'ignored';
   }
 
   let routing = config;
@@ -256,7 +266,7 @@ export async function routeMessage(
         messageId: current.id,
         err: error instanceof Error ? error.message : String(error),
       });
-      return;
+      return 'retry';
     }
   }
 
@@ -267,7 +277,7 @@ export async function routeMessage(
       messageId: current.id,
       channelId: current.channelId,
     });
-    return;
+    return 'ignored';
   }
 
   let snapshot = snapshotFrom(current);
@@ -277,7 +287,7 @@ export async function routeMessage(
       current = await current.fetch();
       snapshot = snapshotFrom(current);
     } catch (error) {
-      if (isUnknownMessage(error)) return;
+      if (isUnknownMessage(error)) return 'unread';
       logger.warn('refetch before classify failed', {
         messageId: message.id,
         err: error instanceof Error ? error.message : String(error),
@@ -293,7 +303,7 @@ export async function routeMessage(
       channelId: current.channelId,
       missing: plan.missing,
     });
-    return;
+    return 'ignored';
   }
   if (plan.deliveries.length === 0) {
     logger.debug('nothing to route', {
@@ -301,9 +311,10 @@ export async function routeMessage(
       messageId: current.id,
       channelId: current.channelId,
     });
-    return;
+    return 'ignored';
   }
 
+  const uploadLimit = uploadLimitBytes(current.guild?.premiumTier);
   const items = expandDeliveries({
     snapshot,
     plan,
@@ -311,7 +322,9 @@ export async function routeMessage(
     avatarURL: authorAvatar(current),
     guildId: current.guildId ?? '',
     sourceChannelId: current.channelId,
+    uploadLimitBytes: uploadLimit,
   });
+  const oversized = items.some((item) => item.sources?.some((source) => source.oversized));
 
   // Captured only after each send succeeds. Used once routing finishes, so a Drive
   // failure cannot roll back the reposts or skip deleting the original.
@@ -319,13 +332,17 @@ export async function routeMessage(
   try {
     const status = await executeRoute({
       items,
-      deleteOriginal: plan.deleteOriginal,
+      deleteOriginal: shouldDeleteOriginal(plan.deleteOriginal, oversized),
       client: {
         send: async (item) => {
-          const channel = await loadHookChannel(current.client, item.channelId);
-          const handle = await deliver(channel, item.payload);
-          posted.push({ item, handle });
-          return handle;
+          const run = async () => {
+            const channel = await loadHookChannel(current.client, item.channelId);
+            const handle = await deliver(channel, item.payload);
+            posted.push({ item, handle });
+            return handle;
+          };
+          // Queue per destination so a burst stays ordered and spaced on that channel.
+          return sends ? sends.run(item.channelId, run) : run();
         },
         deleteOriginal: async () => {
           await current.delete();
@@ -349,10 +366,10 @@ export async function routeMessage(
       channelId: current.channelId,
       err: error instanceof Error ? error.message : String(error),
     });
-    return;
+    return 'failed';
   }
 
-  if (!drive || !config.drive.enabled) return;
+  if (!drive || !config.drive.enabled) return 'routed';
   const targets = posted.flatMap(({ item, handle }) => {
     if (!handle.appendDriveNote || !item.sources || item.sources.length === 0) return [];
     return [
@@ -363,7 +380,7 @@ export async function routeMessage(
       },
     ];
   });
-  if (targets.length === 0) return;
+  if (targets.length === 0) return 'routed';
   void drive
     .schedule(targets, {
       authorName: authorLabel(current),
@@ -380,4 +397,5 @@ export async function routeMessage(
         err: error instanceof Error ? error.message : String(error),
       });
     });
+  return 'routed';
 }

@@ -34,6 +34,8 @@ export interface DeliverySource {
   name: string;
   mimeType: string;
   size?: number;
+  /** The file is larger than the guild upload cap, so the repost carries a link instead of bytes. */
+  oversized?: boolean;
 }
 
 export interface WorkItem {
@@ -57,15 +59,31 @@ export function messageJumpUrl(guildId: string, channelId: string, messageId: st
   return `https://discord.com/channels/${guildId}/${channelId}/${messageId}`;
 }
 
-function safeDriveLabel(name: string): string {
+function safeLinkLabel(name: string): string {
   const cleaned = name.replace(/[[\]()]/g, ' ').replace(/\s+/g, ' ').trim();
   return cleaned.slice(0, 80) || 'file';
+}
+
+/** Links for files the guild cannot accept as uploads. Kept short enough to sit with the source line. */
+export function formatOversizedNote(files: readonly { name: string; url: string }[], limit = 1500): string {
+  if (files.length === 0) return '';
+  const lines: string[] = [];
+  for (const file of files) {
+    const next = [...lines, `용량 초과: [${safeLinkLabel(file.name)}](${file.url})`];
+    const omitted = files.length - next.length;
+    const suffix = omitted > 0 ? `\n외 ${omitted}개` : '';
+    if (`${next.join('\n')}${suffix}`.length > limit) break;
+    lines.push(`용량 초과: [${safeLinkLabel(file.name)}](${file.url})`);
+  }
+  if (lines.length === 0) return fitText(`용량 초과: ${files[0]?.url ?? ''}`, limit);
+  const omitted = files.length - lines.length;
+  return omitted > 0 ? `${lines.join('\n')}\n외 ${omitted}개` : lines.join('\n');
 }
 
 /** One Discord line listing Drive links. Long lists drop labels, then extra links. */
 export function formatDriveNote(links: readonly { name: string; url: string }[], limit = DISCORD_CONTENT_LIMIT): string {
   if (links.length === 0) return '';
-  const labeled = `드라이브: ${links.map((link) => `[${safeDriveLabel(link.name)}](${link.url})`).join(' ')}`;
+  const labeled = `드라이브: ${links.map((link) => `[${safeLinkLabel(link.name)}](${link.url})`).join(' ')}`;
   if (labeled.length <= limit) return labeled;
   const urls = links.map((link) => link.url);
   const plain = `드라이브: ${urls.join(' ')}`;
@@ -162,20 +180,26 @@ export function buildPayload(input: {
   files: NamedFile[];
   guildId: string;
   sourceChannelId: string;
+  extraNote?: string;
 }): OutboundPayload {
   const source = sourceLine(input.guildId, input.sourceChannelId);
+  const note = input.extraNote?.trim() ?? '';
+  const suffix = note ? `${source}\n${note}` : source;
   const body = input.includeContent ? input.content : '';
   const authorName = input.authorName.trim() || 'member';
   const avatarURL = input.avatarURL.trim();
   return {
-    content: composeContent(body, source),
+    content: composeContent(body, suffix),
     username: sanitizeWebhookUsername(authorName),
     avatarURL,
     files: input.files,
     fallback: {
       authorName: clip(authorName, 256),
       ...(avatarURL ? { authorIconURL: avatarURL } : {}),
-      description: fallbackDescription(input.content, input.includeContent, input.files.length),
+      description: fitText(
+        [fallbackDescription(input.content, input.includeContent, input.files.length), note].filter(Boolean).join('\n\n'),
+        DISCORD_EMBED_DESCRIPTION_LIMIT,
+      ),
       sourceChannelId: input.sourceChannelId,
       jumpUrl: sourceUrl(input.guildId, input.sourceChannelId),
       color: FALLBACK_COLOR,
@@ -215,15 +239,21 @@ export function expandDeliveries(input: {
   avatarURL: string;
   guildId: string;
   sourceChannelId: string;
+  uploadLimitBytes?: number;
 }): WorkItem[] {
   const items: WorkItem[] = [];
   for (const delivery of input.plan.deliveries) {
     const sources = delivery.attachmentIndexes.flatMap((index) => {
       const source = sourceFor(input.snapshot, index, delivery.type);
-      return source ? [source] : [];
+      if (!source) return [];
+      const oversized =
+        input.uploadLimitBytes !== undefined && source.size !== undefined && source.size > input.uploadLimitBytes;
+      return [oversized ? { ...source, oversized: true } : source];
     });
     const batches = sources.length > 0 ? chunk(sources, DISCORD_ATTACHMENT_BATCH) : [[]];
     batches.forEach((batch, index) => {
+      const sendable = batch.filter((source) => !source.oversized);
+      const oversizedNote = formatOversizedNote(batch.filter((source) => source.oversized));
       items.push({
         channelId: delivery.channelId,
         sources: batch,
@@ -234,10 +264,11 @@ export function expandDeliveries(input: {
           avatarURL: input.avatarURL,
           files: filesFor(
             input.snapshot,
-            batch.map((source) => source.index),
+            sendable.map((source) => source.index),
           ),
           guildId: input.guildId,
           sourceChannelId: input.sourceChannelId,
+          ...(oversizedNote ? { extraNote: oversizedNote } : {}),
         }),
       });
     });

@@ -99,7 +99,9 @@ cp .env.example .env
 | `ROUTE_PLAIN_TEXT` | 아니오 | `true` | 평문을 `텍스트` 채널로 옮기고, 채널이 없으면 만듭니다. `false`이면 평문은 원래 채널에 둡니다. |
 | `EMBED_WAIT_MS` | 아니오 | `1500` | URL 메시지의 임베드를 기다리는 시간(밀리초). `0`이면 기다리지 않습니다. 최대 `10000`. |
 | `LOG_LEVEL` | 아니오 | `info` | `debug`, `info`, `warn`, `error` |
-| `DATA_DIR` | 아니오 | 로컬은 `./data`, Docker는 `/data` | `channels.json`을 저장하는 디렉터리입니다. |
+| `DATA_DIR` | 아니오 | 로컬은 `./data`, Docker는 `/data` | `channels.json`, `cursors.json`, `healthy`를 두는 디렉터리입니다. |
+| `BACKFILL_LIMIT` | 아니오 | `50` | 시작과 재접속 때 출처 채널마다 다시 볼 메시지 수. `0`이면 끄기. 최대 `1000`. |
+| `LOG_CHANNEL_ID` | 아니오 | | 오류를 보낼 채널 ID. 비우면 알림을 보내지 않습니다. |
 | `CONFIG_PATH` | 아니오 | | JSON 설정 파일 경로. 배포 스크립트는 이 값을 넘기지 않습니다. |
 | `SERVER_ENV_FILE` | 아니오 | | 홈서버 러너에만 두는 경로. 아래 배포 순서를 봅니다. GitHub 시크릿이 아닙니다. |
 | `GOOGLE_CLIENT_ID` | 아니오 | | Drive 백업용 OAuth 클라이언트 ID. 세 OAuth 값이 모두 있어야 백업이 켜집니다. |
@@ -154,6 +156,20 @@ npm run drive:auth
 
 갱신 토큰은 사용자가 [앱 액세스](https://myaccount.google.com/permissions)를 삭제하거나, 같은 클라이언트에 토큰이 너무 많이 쌓이거나, 약 6개월 동안 쓰지 않으면 Google이 취소할 수 있습니다. 봇이 파일을 올릴 때 토큰을 갱신하므로, 평소처럼 메시지가 정리되면 그 6개월 제한에는 걸리지 않습니다. 로그에 `drive authorization failed (invalid_grant)`가 보이면 스크립트를 다시 실행해 새 갱신 토큰을 넣습니다.
 
+## 다시 시작, 큰 파일, 한꺼번에 많은 메시지
+
+봇이 꺼져 있는 동안 출처 채널에 쌓인 메시지는 켜질 때와 게이트웨이가 다시 붙을 때 이어서 옮깁니다. 채널마다 마지막으로 처리한 메시지 ID를 `DATA_DIR/cursors.json`에 남깁니다. ID는 앞으로만 움직입니다. 같은 메시지는 한 프로세스 안에서 한 번만 처리합니다.
+
+커서가 있으면 그 ID 다음의 오래된 메시지부터 `BACKFILL_LIMIT`개까지 옮깁니다. 한도를 넘기면 나머지는 다음 시작 때 이어서 옮깁니다. 커서가 아직 없으면 채널의 최근 `BACKFILL_LIMIT`개만 봅니다. 그래서 이 기능을 처음 켠 직후에, `DELETE_ORIGINAL=false`로 이미 복사만 해 둔 최근 메시지가 한 번 더 올라갈 수 있습니다. `0`으로 두면 과거 메시지는 보지 않고, 켜진 뒤에 도착한 메시지만 옮깁니다.
+
+메시지를 읽지 못했거나 대상 채널을 준비하지 못하면 커서를 움직이지 않아서 다음 시작 때 다시 시도합니다. 봇, 대상 채널, 옮길 내용이 없는 메시지는 처리한 것으로 기록합니다. 전송이 실패하면 원본은 남고, 그 메시지는 다시 집어 오지 않습니다. 다시 보내면 처리됩니다.
+
+첨부가 서버 업로드 한도보다 크면 그 파일은 다시 올리지 않고, 재게시에 `용량 초과:`와 원본 주소를 적습니다. 한도는 부스트가 없거나 1단계면 10MB, 2단계면 50MB, 3단계면 100MB입니다. 크기를 넘는 파일이 하나라도 있으면 원본 메시지는 지우지 않습니다. 주소는 나중에 만료되고, 드라이브 업로드도 실패할 수 있기 때문입니다. 드라이브 백업이 그 종류에 켜져 있으면 드라이브 링크는 재게시 뒤에 따로 붙습니다. 한도 안의 다른 첨부는 그대로 파일로 올립니다.
+
+여러 메시지가 한꺼번에 와도 대상 채널마다 도착한 순서대로 보내고, 같은 채널에는 약 1.1초 간격을 둡니다. 디스코드가 429를 돌려주면 `retry_after`만큼 기다렸다가 그 전송만 최대 세 번 다시 시도합니다. 한 건이 실패해도 뒤에 쌓인 메시지는 계속 보냅니다.
+
+게이트웨이에 붙어 있는 동안 `DATA_DIR/healthy`를 15초마다 갱신하고, 연결이 끊기거나 프로세스가 끝나면 그 파일을 지웁니다. Docker 헬스체크는 이 파일의 수정 시각이 60초 안인지 봅니다. `LOG_CHANNEL_ID`를 적으면 오류 로그를 그 채널에도 보냅니다. 비우면 보내지 않습니다. 알림 문장에서는 토큰을 가립니다. 메시지 본문은 넣지 않습니다.
+
 ## 로컬 실행
 
 Node.js 22가 필요합니다.
@@ -168,7 +184,7 @@ npm start
 
 ## Docker
 
-Docker Engine과 Compose v2가 있으면 저장소 루트에서 실행합니다. `.env`에는 `DISCORD_TOKEN`만 있어도 됩니다. 채널 ID는 이름 있는 볼륨 `manager-data`의 `/data/channels.json`에 저장됩니다.
+Docker Engine과 Compose v2가 있으면 저장소 루트에서 실행합니다. `.env`에는 `DISCORD_TOKEN`만 있어도 됩니다. 채널 ID는 이름 있는 볼륨 `manager-data`의 `/data/channels.json`에, 처리한 메시지 위치는 `/data/cursors.json`에 저장됩니다. 게이트웨이가 연결되어 있으면 `/data/healthy`가 갱신되고, Compose 헬스체크가 그 파일을 봅니다.
 
 ```bash
 docker compose -p discord-manager-bot up -d --build
@@ -189,7 +205,7 @@ docker restart discord-manager-bot
 npm test
 ```
 
-단위 테스트는 분류, 라우팅 계획, 출처 문구와 웹훅 이름, 설정 해석, 전송 실패 시 재게시 삭제, 드라이브 업로드(모킹), 워크플로 YAML을 확인합니다. 디스코드와 Google에 접속하지 않습니다.
+단위 테스트는 분류, 라우팅 계획, 출처 문구와 웹훅 이름, 설정 해석, 전송 실패 시 재게시 삭제, 시작 때 다시 읽기, 용량 초과, 채널 전송 대기열, 드라이브 업로드(모킹), 워크플로 YAML을 확인합니다. 디스코드와 Google에 접속하지 않습니다.
 
 ## CI
 
@@ -295,6 +311,8 @@ CD 잡이 읽을 수 있는 GitHub Actions 시크릿입니다. 서버 env 파일
 - `ROUTE_PLAIN_TEXT`
 - `EMBED_WAIT_MS`
 - `LOG_LEVEL`
+- `BACKFILL_LIMIT`
+- `LOG_CHANNEL_ID`
 - `GOOGLE_CLIENT_ID`
 - `GOOGLE_CLIENT_SECRET`
 - `GOOGLE_REFRESH_TOKEN`
@@ -331,3 +349,6 @@ docker compose -p discord-manager-bot up -d --build --force-recreate --remove-or
 - 러너가 잡을 안 집으면 러너가 Idle인지, 라벨에 `self-hosted`가 있는지 확인합니다. Docker 권한 오류면 러너 사용자를 `docker` 그룹에 넣고 러너 서비스를 재시작합니다.
 - `workflow_run` 배포는 기본 브랜치에 CD 워크플로가 들어가 있어야 동작합니다. 이 파일들이 `main`에 머지된 다음 푸시부터 자동 배포됩니다.
 - 드라이브 링크가 안 붙으면 세 OAuth 값이 있는지, `DRIVE_UPLOAD_TYPES`에 그 종류가 있는지, 폴더가 이 앱이 만든 폴더인지 확인합니다. `drive upload failed` 경고는 디스코드 정리를 되돌리지 않습니다. `drive authorization failed`이면 갱신 토큰을 다시 받습니다.
+- 재시작 뒤에 쌓인 메시지가 안 옮겨지면 `BACKFILL_LIMIT`이 0인지, `cursors.json`의 그 채널 ID가 더 앞선 메시지를 가리키는지 확인합니다. 한도를 넘긴 나머지는 다음 시작 때 이어서 옮깁니다.
+- 재게시에 `용량 초과:`만 있고 원본이 남아 있으면 그 파일이 서버 업로드 한도보다 큰 것입니다. 원본을 지우면 주소가 만료된 뒤 파일을 잃을 수 있습니다.
+- `docker ps`에서 상태가 unhealthy이면 게이트웨이 연결이 끊긴 것입니다. `docker logs discord-manager-bot`과 Message Content Intent를 확인합니다. `LOG_CHANNEL_ID`가 있으면 그 채널의 오류 알림도 봅니다.
