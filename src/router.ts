@@ -183,12 +183,6 @@ async function deliver(channel: HookChannel, payload: OutboundPayload): Promise<
             ...(payload.fallback.authorIconURL ? { icon_url: payload.fallback.authorIconURL } : {}),
           },
           description: payload.fallback.description,
-          fields: [
-            {
-              name: '출처',
-              value: `<#${payload.fallback.sourceChannelId}>\n${payload.fallback.jumpUrl}`,
-            },
-          ],
         },
       ],
       allowedMentions,
@@ -320,8 +314,6 @@ export async function routeMessage(
     plan,
     authorName: authorLabel(current),
     avatarURL: authorAvatar(current),
-    guildId: current.guildId ?? '',
-    sourceChannelId: current.channelId,
     uploadLimitBytes: uploadLimit,
   });
   const oversized = items.some((item) => item.sources?.some((source) => source.oversized));

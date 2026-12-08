@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { DISCORD_CONTENT_LIMIT, buildPayload, expandDeliveries, filesFor, sanitizeWebhookUsername, sourceLine } from '../src/format.js';
+import { DISCORD_CONTENT_LIMIT, buildPayload, expandDeliveries, filesFor, sanitizeWebhookUsername } from '../src/format.js';
 import { planRoute } from '../src/plan.js';
 import { makeConfig, makeMeta, snap } from './fixtures.js';
 
@@ -16,22 +16,22 @@ describe('sanitizeWebhookUsername', () => {
 });
 
 describe('buildPayload', () => {
-  it('keeps the source jump line when the body is shortened', () => {
-    const source = sourceLine('100000000000000001', '100000000000000002');
+  it('shortens a long body and does not add a source channel or jump link', () => {
     const payload = buildPayload({
       content: '가'.repeat(2500),
       includeContent: true,
       authorName: 'Mina',
       avatarURL: 'https://cdn.discordapp.com/avatars/1/a.png',
       files: [],
-      guildId: '100000000000000001',
-      sourceChannelId: '100000000000000002',
     });
     expect(payload.content.length).toBeLessThanOrEqual(DISCORD_CONTENT_LIMIT);
-    expect(payload.content.endsWith(source)).toBe(true);
+    expect(payload.content.startsWith('가')).toBe(true);
+    expect(payload.content.includes('출처:')).toBe(false);
+    expect(payload.content.includes('discord.com/channels')).toBe(false);
     expect(payload.username).toBe('Mina');
     expect(payload.fallback.description.length).toBeLessThanOrEqual(4096);
-    expect(payload.fallback.jumpUrl).toBe('https://discord.com/channels/100000000000000001/100000000000000002');
+    expect(payload.fallback.authorName).toBe('Mina');
+    expect(payload.fallback.description.includes('출처')).toBe(false);
   });
 
   it('sends files without duplicating the body when includeContent is false', () => {
@@ -41,10 +41,8 @@ describe('buildPayload', () => {
       authorName: 'Mina',
       avatarURL: '',
       files: [{ url: 'https://cdn.discordapp.com/a.png', name: 'a.png' }],
-      guildId: '100000000000000001',
-      sourceChannelId: '100000000000000002',
     });
-    expect(payload.content.startsWith('출처:')).toBe(true);
+    expect(payload.content).toBe('');
     expect(payload.content.includes('caption')).toBe(false);
     expect(payload.fallback.description).toBe('(첨부 파일)');
     expect(payload.fallback.authorIconURL).toBeUndefined();
@@ -80,8 +78,6 @@ describe('expandDeliveries', () => {
       plan,
       authorName: 'Mina',
       avatarURL: 'https://cdn.discordapp.com/avatars/1/a.png',
-      guildId: '100000000000000001',
-      sourceChannelId: '100000000000000002',
     });
     expect(items).toHaveLength(2);
     expect(items[0]?.payload.files).toHaveLength(10);

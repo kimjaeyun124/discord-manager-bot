@@ -133,8 +133,6 @@ describe('oversized attachments', () => {
       plan,
       authorName: 'Mina',
       avatarURL: '',
-      guildId: '100000000000000001',
-      sourceChannelId: '100000000000000002',
       uploadLimitBytes: 10 * 1024 * 1024,
     });
     const fileItem = items.find((item) => item.sources?.some((source) => source.name === 'big.zip'));

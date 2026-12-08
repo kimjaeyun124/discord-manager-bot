@@ -14,8 +14,6 @@ function item(channelId: string): WorkItem {
       fallback: {
         authorName: 'Mina',
         description: 'hello',
-        sourceChannelId: '100000000000000002',
-        jumpUrl: 'https://discord.com/channels/1/2',
         color: 1,
       },
     },

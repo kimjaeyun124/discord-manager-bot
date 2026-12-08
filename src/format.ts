@@ -14,8 +14,6 @@ export interface FallbackEmbed {
   authorName: string;
   authorIconURL?: string;
   description: string;
-  sourceChannelId: string;
-  jumpUrl: string;
   color: number;
 }
 
@@ -51,10 +49,6 @@ export function fitText(text: string, limit: number): string {
   return `${text.slice(0, limit - 1)}…`;
 }
 
-export function sourceUrl(guildId: string, channelId: string): string {
-  return `https://discord.com/channels/${guildId}/${channelId}`;
-}
-
 export function messageJumpUrl(guildId: string, channelId: string, messageId: string): string {
   return `https://discord.com/channels/${guildId}/${channelId}/${messageId}`;
 }
@@ -64,7 +58,7 @@ function safeLinkLabel(name: string): string {
   return cleaned.slice(0, 80) || 'file';
 }
 
-/** Links for files the guild cannot accept as uploads. Kept short enough to sit with the source line. */
+/** Links for files the guild cannot accept as uploads. */
 export function formatOversizedNote(files: readonly { name: string; url: string }[], limit = 1500): string {
   if (files.length === 0) return '';
   const lines: string[] = [];
@@ -123,17 +117,16 @@ export function placeDriveNote(input: {
   return { mode: 'follow-up', content: note };
 }
 
-export function sourceLine(guildId: string, channelId: string): string {
-  return `출처: <#${channelId}> ${sourceUrl(guildId, channelId)}`;
-}
-
-export function composeContent(body: string, source: string, limit = DISCORD_CONTENT_LIMIT): string {
+/** Body plus an optional note, with no source-channel line. */
+export function composeRepost(body: string, note: string, limit = DISCORD_CONTENT_LIMIT): string {
   const trimmed = body.trim();
-  if (!trimmed) return fitText(source, limit);
-  const suffix = `\n\n${source}`;
+  const extra = note.trim();
+  if (!trimmed) return fitText(extra, limit);
+  if (!extra) return fitText(trimmed, limit);
+  const suffix = `\n${extra}`;
   if (trimmed.length + suffix.length <= limit) return `${trimmed}${suffix}`;
   const room = limit - suffix.length;
-  if (room <= 1) return fitText(source, limit);
+  if (room <= 1) return fitText(extra, limit);
   const sliced = trimmed.slice(0, room - 1).trimEnd();
   return `${sliced}…${suffix}`;
 }
@@ -178,18 +171,18 @@ export function buildPayload(input: {
   authorName: string;
   avatarURL: string;
   files: NamedFile[];
-  guildId: string;
-  sourceChannelId: string;
   extraNote?: string;
 }): OutboundPayload {
-  const source = sourceLine(input.guildId, input.sourceChannelId);
   const note = input.extraNote?.trim() ?? '';
-  const suffix = note ? `${source}\n${note}` : source;
   const body = input.includeContent ? input.content : '';
+  let content = composeRepost(body, note);
+  if (!content && input.files.length === 0) {
+    content = fallbackDescription(input.content, input.includeContent, 0);
+  }
   const authorName = input.authorName.trim() || 'member';
   const avatarURL = input.avatarURL.trim();
   return {
-    content: composeContent(body, suffix),
+    content,
     username: sanitizeWebhookUsername(authorName),
     avatarURL,
     files: input.files,
@@ -200,8 +193,6 @@ export function buildPayload(input: {
         [fallbackDescription(input.content, input.includeContent, input.files.length), note].filter(Boolean).join('\n\n'),
         DISCORD_EMBED_DESCRIPTION_LIMIT,
       ),
-      sourceChannelId: input.sourceChannelId,
-      jumpUrl: sourceUrl(input.guildId, input.sourceChannelId),
       color: FALLBACK_COLOR,
     },
   };
@@ -237,8 +228,6 @@ export function expandDeliveries(input: {
   plan: RoutePlan;
   authorName: string;
   avatarURL: string;
-  guildId: string;
-  sourceChannelId: string;
   uploadLimitBytes?: number;
 }): WorkItem[] {
   const items: WorkItem[] = [];
@@ -266,8 +255,6 @@ export function expandDeliveries(input: {
             input.snapshot,
             sendable.map((source) => source.index),
           ),
-          guildId: input.guildId,
-          sourceChannelId: input.sourceChannelId,
           ...(oversizedNote ? { extraNote: oversizedNote } : {}),
         }),
       });
