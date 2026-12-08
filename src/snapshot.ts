@@ -5,6 +5,7 @@ export interface RawAttachment {
   name?: string | null;
   url: string;
   spoiler?: boolean;
+  size?: number | null;
 }
 
 export interface RawEmbed {
@@ -19,12 +20,16 @@ export function toSnapshot(message: {
 }): MessageSnapshot {
   const attachments: AttachmentInfo[] = [];
   for (const attachment of message.attachments) {
-    attachments.push({
+    const copied: AttachmentInfo = {
       contentType: attachment.contentType,
       name: attachment.name,
       url: attachment.url,
       spoiler: attachment.spoiler,
-    });
+    };
+    if (typeof attachment.size === 'number' && Number.isFinite(attachment.size) && attachment.size >= 0) {
+      copied.size = attachment.size;
+    }
+    attachments.push(copied);
   }
 
   const embeds: EmbedInfo[] = [];

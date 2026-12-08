@@ -42,7 +42,7 @@ write_secret_env() {
     exit 1
   fi
   local key
-  for key in DISCORD_TOKEN DISCORD_GUILD_ID CHANNEL_IMAGE CHANNEL_VIDEO CHANNEL_LINK CHANNEL_FILE CHANNEL_TEXT SOURCE_CHANNELS DELETE_ORIGINAL ROUTE_PLAIN_TEXT EMBED_WAIT_MS LOG_LEVEL; do
+  for key in DISCORD_TOKEN DISCORD_GUILD_ID CHANNEL_IMAGE CHANNEL_VIDEO CHANNEL_LINK CHANNEL_FILE CHANNEL_TEXT SOURCE_CHANNELS DELETE_ORIGINAL ROUTE_PLAIN_TEXT EMBED_WAIT_MS LOG_LEVEL GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET GOOGLE_REFRESH_TOKEN DRIVE_FOLDER_ID DRIVE_UPLOAD_TYPES; do
     reject_unsafe_value "$key" "${!key:-}"
   done
   umask 077
@@ -59,6 +59,11 @@ write_secret_env() {
     printf 'ROUTE_PLAIN_TEXT=%s\n' "$(quote_env "${ROUTE_PLAIN_TEXT:-}")"
     printf 'EMBED_WAIT_MS=%s\n' "$(quote_env "${EMBED_WAIT_MS:-}")"
     printf 'LOG_LEVEL=%s\n' "$(quote_env "${LOG_LEVEL:-}")"
+    printf 'GOOGLE_CLIENT_ID=%s\n' "$(quote_env "${GOOGLE_CLIENT_ID:-}")"
+    printf 'GOOGLE_CLIENT_SECRET=%s\n' "$(quote_env "${GOOGLE_CLIENT_SECRET:-}")"
+    printf 'GOOGLE_REFRESH_TOKEN=%s\n' "$(quote_env "${GOOGLE_REFRESH_TOKEN:-}")"
+    printf 'DRIVE_FOLDER_ID=%s\n' "$(quote_env "${DRIVE_FOLDER_ID:-}")"
+    printf 'DRIVE_UPLOAD_TYPES=%s\n' "$(quote_env "${DRIVE_UPLOAD_TYPES:-}")"
   } > "$ENV_TARGET"
   chmod 600 "$ENV_TARGET"
   CLEAN_ENV=1

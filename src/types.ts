@@ -2,6 +2,11 @@ export const CONTENT_TYPES = ['image', 'video', 'link', 'file', 'text'] as const
 
 export type ContentType = (typeof CONTENT_TYPES)[number];
 
+/** Attachment kinds that can be copied to Google Drive. Links and plain text have no file bytes. */
+export const DRIVE_UPLOAD_TYPES = ['image', 'video', 'file'] as const;
+
+export type DriveUploadType = (typeof DRIVE_UPLOAD_TYPES)[number];
+
 /**
  * Caption priority when one message is split across channels.
  * The original text is attached only to the highest item that is actually sent.
@@ -17,6 +22,7 @@ export interface AttachmentInfo {
   name?: string | null;
   url: string;
   spoiler?: boolean;
+  size?: number;
 }
 
 export interface EmbedInfo {
@@ -55,6 +61,17 @@ export interface ChannelMap {
   text?: string;
 }
 
+export interface DriveSettings {
+  /** True only when client id, client secret, and refresh token are all set. */
+  enabled: boolean;
+  clientId: string;
+  clientSecret: string;
+  refreshToken: string;
+  /** Empty means find or create the app's own root folder. */
+  folderId: string;
+  uploadTypes: DriveUploadType[];
+}
+
 export interface AppConfig {
   token: string;
   /** Empty means every guild the bot has joined. */
@@ -71,6 +88,7 @@ export interface AppConfig {
   /** Managed category IDs. Channels inside them are never sources. */
   categoryIds: string[];
   dataDir: string;
+  drive: DriveSettings;
 }
 
 export type IgnoreReason =

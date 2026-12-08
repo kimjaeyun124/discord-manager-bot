@@ -75,5 +75,21 @@ describe('GitHub Actions workflows', () => {
     expect(script).toContain('DISCORD_TOKEN is empty');
     expect(script).not.toContain('DISCORD_GUILD_ID is empty');
     expect(script).not.toContain('Set at least one CHANNEL_');
+    expect(script).toContain('GOOGLE_REFRESH_TOKEN');
+    expect(script).toContain('DRIVE_UPLOAD_TYPES');
+    expect(script).not.toContain('GOOGLE_REFRESH_TOKEN is missing');
+    expect(script).not.toContain('GOOGLE_CLIENT_ID is missing');
+  });
+
+  it('keeps the drive auth helper on the drive.file scope', () => {
+    const scriptPath = path.join(root, 'scripts', 'google-drive-auth.mjs');
+    const script = readFileSync(scriptPath, 'utf8');
+    execFileSync(process.execPath, ['--check', scriptPath], { stdio: 'pipe' });
+    expect(script).toContain('https://www.googleapis.com/auth/drive.file');
+    expect(script).not.toMatch(/auth\/drive(?!\.file)/);
+    expect(script).toContain("authUrl.searchParams.set('access_type', 'offline')");
+    expect(script).toContain("authUrl.searchParams.set('prompt', 'consent')");
+    expect(script).not.toContain('console.log(tokens.access_token');
+    expect(script).not.toContain('console.log(accessToken');
   });
 });

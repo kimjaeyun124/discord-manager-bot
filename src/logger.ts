@@ -11,7 +11,17 @@ export function setLogLevel(level: LogLevel): void {
 export function scrubSecrets(text: string): string {
   return text
     .replace(/\/webhooks\/\d+\/[\w.-]+/gi, '/webhooks/[redacted]')
-    .replace(/(Bot\s+)[A-Za-z0-9._=-]+/g, '$1[redacted]');
+    .replace(/(Bot\s+)[A-Za-z0-9._=-]+/g, '$1[redacted]')
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [redacted]')
+    .replace(/\bya29\.[A-Za-z0-9._~+/-]+/g, '[redacted]')
+    .replace(/\bGOCSPX-[A-Za-z0-9_-]+/g, '[redacted]')
+    .replace(/\b1\/\/[A-Za-z0-9._~+/-]+/g, '[redacted]')
+    .replace(/((?:access_token|refresh_token|client_secret|code)=)[^&\s]+/gi, '$1[redacted]');
+}
+
+export function publicError(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  return scrubSecrets(message).slice(0, 300);
 }
 
 function scrubValue(value: unknown): unknown {

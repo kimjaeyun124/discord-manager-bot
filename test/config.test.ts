@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { configWarnings, loadConfigFrom, resolveConfig } from '../src/config.js';
+import { configWarnings, driveEnvWarnings, loadConfigFrom, resolveConfig } from '../src/config.js';
 
 const TOKEN = 'test-token';
 const GUILD = '100000000000000001';
@@ -24,6 +24,11 @@ describe('resolveConfig', () => {
     expect(config.logLevel).toBe('info');
     expect(config.sourceChannelIds).toEqual([]);
     expect(config.dataDir).toContain('data');
+    expect(config.drive.enabled).toBe(false);
+    expect(config.drive.clientSecret).toBe('');
+    expect(config.drive.refreshToken).toBe('');
+    expect(config.drive.uploadTypes).toEqual(['file']);
+    expect(config.drive.folderId).toBe('');
   });
 
   it('treats guild and channel ids as optional overrides', () => {
@@ -69,6 +74,43 @@ describe('resolveConfig', () => {
   });
 });
 
+describe('drive settings', () => {
+  const clientId = 'client-id.apps.googleusercontent.com';
+  const clientSecret = 'GOCSPX-test-secret';
+  const refreshToken = '1//refresh-token';
+
+  it('stays off unless client id, secret, and refresh token are all set', () => {
+    const partial = resolveConfig({ DISCORD_TOKEN: TOKEN, GOOGLE_CLIENT_ID: clientId, GOOGLE_CLIENT_SECRET: clientSecret });
+    expect(partial.drive.enabled).toBe(false);
+    expect(partial.drive.clientId).toBe('');
+    expect(partial.drive.clientSecret).toBe('');
+    expect(driveEnvWarnings({ GOOGLE_CLIENT_ID: clientId }).some((warning) => warning.includes('must all be set'))).toBe(true);
+    expect(driveEnvWarnings({ DRIVE_UPLOAD_TYPES: 'image' }).some((warning) => warning.includes('until'))).toBe(true);
+    expect(driveEnvWarnings({}).length).toBe(0);
+
+    const enabled = resolveConfig({
+      DISCORD_TOKEN: TOKEN,
+      GOOGLE_CLIENT_ID: ` ${clientId} `,
+      GOOGLE_CLIENT_SECRET: clientSecret,
+      GOOGLE_REFRESH_TOKEN: refreshToken,
+      DRIVE_UPLOAD_TYPES: 'video, file, image, file',
+      DRIVE_FOLDER_ID: 'https://drive.google.com/drive/folders/abc_DEF-123?usp=sharing',
+    });
+    expect(enabled.drive.enabled).toBe(true);
+    expect(enabled.drive.clientId).toBe(clientId);
+    expect(enabled.drive.clientSecret).toBe(clientSecret);
+    expect(enabled.drive.refreshToken).toBe(refreshToken);
+    expect(enabled.drive.uploadTypes).toEqual(['video', 'file', 'image']);
+    expect(enabled.drive.folderId).toBe('abc_DEF-123');
+  });
+
+  it('rejects an unknown upload type and a folder id that is not an id', () => {
+    expect(() => resolveConfig({ DISCORD_TOKEN: TOKEN, DRIVE_UPLOAD_TYPES: 'files' })).toThrow(/DRIVE_UPLOAD_TYPES/);
+    expect(() => resolveConfig({ DISCORD_TOKEN: TOKEN, DRIVE_FOLDER_ID: 'My Folder' })).toThrow(/DRIVE_FOLDER_ID/);
+    expect(resolveConfig({ DISCORD_TOKEN: TOKEN, DRIVE_UPLOAD_TYPES: '  ' }).drive.uploadTypes).toEqual(['file']);
+  });
+});
+
 describe('configWarnings', () => {
   it('warns when a source channel is also an override and when a file contains a token', () => {
     const config = resolveConfig({ DISCORD_TOKEN: TOKEN, CHANNEL_IMAGE: IMAGE, SOURCE_CHANNELS: IMAGE });
@@ -97,6 +139,16 @@ describe('loadConfigFrom', () => {
     expect(loaded.config.guildIds).toEqual([GUILD]);
     expect(loaded.config.channelOverrides.link).toBe('100000000000000013');
     expect(loaded.warnings.some((warning) => warning.includes('token'))).toBe(true);
+  });
+
+  it('ignores Google credentials stored in the config file', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'manager-'));
+    const configPath = path.join(dir, 'config.json');
+    writeFileSync(configPath, JSON.stringify({ GOOGLE_REFRESH_TOKEN: '1//file-token', refreshToken: '1//other' }));
+    const loaded = loadConfigFrom({ DISCORD_TOKEN: TOKEN, CONFIG_PATH: configPath });
+    expect(loaded.config.drive.enabled).toBe(false);
+    expect(loaded.config.drive.refreshToken).toBe('');
+    expect(loaded.warnings.some((warning) => warning.includes('Google credentials'))).toBe(true);
   });
 
   it('rejects an unknown channel key', () => {

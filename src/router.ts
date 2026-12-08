@@ -9,8 +9,9 @@ import {
 
 import { isRoutableGuildChannel, WEBHOOK_NAME } from './channels.js';
 import { shouldWaitForEmbed } from './classify.js';
-import { executeRoute, type SentHandle } from './execute.js';
-import { expandDeliveries, type NamedFile, type OutboundPayload } from './format.js';
+import type { DriveBackupScheduler } from './drive-backup.js';
+import { executeRoute, type SentAttachment, type SentHandle } from './execute.js';
+import { expandDeliveries, messageJumpUrl, placeDriveNote, type NamedFile, type OutboundPayload } from './format.js';
 import { logger } from './logger.js';
 import { planRoute, precheck, prefilter } from './plan.js';
 import type { DestinationDirectory } from './provision.js';
@@ -96,6 +97,38 @@ function toFiles(files: readonly NamedFile[]): AttachmentBuilder[] | undefined {
   return files.map((file) => new AttachmentBuilder(file.url, { name: file.name }));
 }
 
+function copiedFiles(attachments: Iterable<{ url: string; contentType?: string | null; size?: number | null }>): SentAttachment[] {
+  const files: SentAttachment[] = [];
+  for (const attachment of attachments) {
+    if (!attachment.url) continue;
+    files.push({
+      url: attachment.url,
+      contentType: attachment.contentType ?? null,
+      ...(typeof attachment.size === 'number' ? { size: attachment.size } : {}),
+    });
+  }
+  return files;
+}
+
+async function sendFollowUp(input: {
+  webhook: Webhook | null;
+  channel: HookChannel;
+  payload: OutboundPayload;
+  content: string;
+}): Promise<void> {
+  const allowedMentions = { parse: [] as Array<'users'> };
+  if (input.webhook) {
+    await input.webhook.send({
+      content: input.content,
+      username: input.payload.username,
+      allowedMentions,
+      ...(input.payload.avatarURL ? { avatarURL: input.payload.avatarURL } : {}),
+    });
+    return;
+  }
+  await input.channel.send({ content: input.content, allowedMentions });
+}
+
 async function deliver(channel: HookChannel, payload: OutboundPayload): Promise<SentHandle> {
   const allowedMentions = { parse: ['users' as const] };
   try {
@@ -110,8 +143,27 @@ async function deliver(channel: HookChannel, payload: OutboundPayload): Promise<
     const sent = await webhook.send(options);
     return {
       id: sent.id,
+      files: copiedFiles(sent.attachments.values()),
       remove: async () => {
         await webhook.deleteMessage(sent.id);
+      },
+      appendDriveNote: async (note: string) => {
+        const placed = placeDriveNote({ content: payload.content, note, canEdit: true });
+        if (placed.mode === 'edit') {
+          try {
+            await webhook.editMessage(sent.id, { content: placed.content });
+            payload.content = placed.content;
+            return;
+          } catch (editError) {
+            logger.warn('could not edit the repost with drive links; sending a follow-up', {
+              channelId: channel.id,
+              err: editError instanceof Error ? editError.message : String(editError),
+            });
+          }
+        }
+        const followUp = placeDriveNote({ content: '', note, canEdit: false }).content;
+        if (!followUp) return;
+        await sendFollowUp({ webhook, channel, payload, content: followUp });
       },
     };
   } catch (error) {
@@ -142,14 +194,32 @@ async function deliver(channel: HookChannel, payload: OutboundPayload): Promise<
     });
     return {
       id: sent.id,
+      files: copiedFiles(sent.attachments.values()),
       remove: async () => {
         await sent.delete();
+      },
+      appendDriveNote: async (note: string) => {
+        const placed = placeDriveNote({ content: '', note, canEdit: false });
+        if (!placed.content) return;
+        await sendFollowUp({ webhook: null, channel, payload, content: placed.content });
       },
     };
   }
 }
 
-export async function routeMessage(message: Message, config: AppConfig, directory: DestinationDirectory): Promise<void> {
+function sourceChannelName(message: Message): string | undefined {
+  if ('name' in message.channel && typeof message.channel.name === 'string' && message.channel.name.trim()) {
+    return message.channel.name.trim();
+  }
+  return undefined;
+}
+
+export async function routeMessage(
+  message: Message,
+  config: AppConfig,
+  directory: DestinationDirectory,
+  drive: DriveBackupScheduler | null = null,
+): Promise<void> {
   let current = message;
   if (current.partial) {
     try {
@@ -243,6 +313,9 @@ export async function routeMessage(message: Message, config: AppConfig, director
     sourceChannelId: current.channelId,
   });
 
+  // Captured only after each send succeeds. Used once routing finishes, so a Drive
+  // failure cannot roll back the reposts or skip deleting the original.
+  const posted: Array<{ item: (typeof items)[number]; handle: SentHandle }> = [];
   try {
     const status = await executeRoute({
       items,
@@ -250,7 +323,9 @@ export async function routeMessage(message: Message, config: AppConfig, director
       client: {
         send: async (item) => {
           const channel = await loadHookChannel(current.client, item.channelId);
-          return deliver(channel, item.payload);
+          const handle = await deliver(channel, item.payload);
+          posted.push({ item, handle });
+          return handle;
         },
         deleteOriginal: async () => {
           await current.delete();
@@ -274,5 +349,35 @@ export async function routeMessage(message: Message, config: AppConfig, director
       channelId: current.channelId,
       err: error instanceof Error ? error.message : String(error),
     });
+    return;
   }
+
+  if (!drive || !config.drive.enabled) return;
+  const targets = posted.flatMap(({ item, handle }) => {
+    if (!handle.appendDriveNote || !item.sources || item.sources.length === 0) return [];
+    return [
+      {
+        sources: item.sources,
+        reposted: handle.files ?? [],
+        appendNote: handle.appendDriveNote,
+      },
+    ];
+  });
+  if (targets.length === 0) return;
+  void drive
+    .schedule(targets, {
+      authorName: authorLabel(current),
+      sourceChannelId: current.channelId,
+      sourceChannelName: sourceChannelName(current),
+      jumpUrl: messageJumpUrl(current.guildId ?? '', current.channelId, current.id),
+      messageId: current.id,
+      createdAt: current.createdAt,
+      uploadTypes: config.drive.uploadTypes,
+    })
+    .catch((error: unknown) => {
+      logger.warn('drive backup failed', {
+        messageId: current.id,
+        err: error instanceof Error ? error.message : String(error),
+      });
+    });
 }

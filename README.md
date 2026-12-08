@@ -102,10 +102,57 @@ cp .env.example .env
 | `DATA_DIR` | 아니오 | 로컬은 `./data`, Docker는 `/data` | `channels.json`을 저장하는 디렉터리입니다. |
 | `CONFIG_PATH` | 아니오 | | JSON 설정 파일 경로. 배포 스크립트는 이 값을 넘기지 않습니다. |
 | `SERVER_ENV_FILE` | 아니오 | | 홈서버 러너에만 두는 경로. 아래 배포 순서를 봅니다. GitHub 시크릿이 아닙니다. |
+| `GOOGLE_CLIENT_ID` | 아니오 | | Drive 백업용 OAuth 클라이언트 ID. 세 OAuth 값이 모두 있어야 백업이 켜집니다. |
+| `GOOGLE_CLIENT_SECRET` | 아니오 | | OAuth 클라이언트 시크릿. 환경 변수로만 읽습니다. |
+| `GOOGLE_REFRESH_TOKEN` | 아니오 | | 소유자 Google 계정의 갱신 토큰. 환경 변수로만 읽습니다. |
+| `DRIVE_FOLDER_ID` | 아니오 | 앱이 만든 `Discord Manager Bot` 폴더 | 업로드 루트 폴더 ID. 폴더 주소에서 ID만 적어도 됩니다. |
+| `DRIVE_UPLOAD_TYPES` | 아니오 | `file` | `file`, `image`, `video`를 쉼표로 구분합니다. |
 
 참/거짓은 `true`/`false`, `yes`/`no`, `1`/`0`, `on`/`off`를 받습니다. 채널 ID와 서버 ID를 적을 때는 17자리에서 20자리 숫자여야 합니다. 비어 있는 값은 자동 설정으로 남습니다.
 
 출처 목록에 대상 채널을 넣으면 그 채널은 대상이라서 감시하지 않습니다. 시작할 때 경고 로그를 남깁니다.
+
+## Google Drive 백업
+
+디스코드 첨부의 서명된 주소는 시간이 지나면 열리지 않습니다. Google Drive 백업을 켜면, 채널로 다시 올린 첨부 가운데 설정한 종류를 소유자 개인의 드라이브에도 올리고, 재게시 메시지에 그 링크를 붙입니다. 서비스 계정은 개인 드라이브 용량이 없어서, 소유자 Google 계정의 OAuth를 씁니다.
+
+`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` 중 하나라도 없으면 이 기능은 꺼집니다. 봇은 드라이브 없이 지금과 같이 채널만 정리합니다. 값이 일부만 있으면 시작 로그에 경고를 남기고 백업은 켜지 않습니다. 드라이브 값은 `CONFIG_PATH` JSON에서 읽지 않습니다. JSON에 클라이언트 시크릿이나 갱신 토큰을 넣어도 무시하고 경고만 남깁니다.
+
+기본값은 `파일` 채널로 가는 첨부만 올립니다. 이미지와 영상은 `DRIVE_UPLOAD_TYPES=file,image,video`처럼 켭니다. 링크와 평문에는 올릴 파일이 없습니다.
+
+루트 폴더 안에 종류 폴더(`파일`, `이미지`, `영상`)와 년-월 폴더를 만듭니다. 년-월은 한국 시간(Asia/Seoul)입니다. 예는 `Discord Manager Bot/파일/2026-12`입니다. 파일 이름은 원본 이름 뒤에 `-메시지ID-순번`을 붙여 같은 이름이 겹치지 않게 합니다. 파일 설명에는 업로더 이름, 출처 채널, 원본 메시지 점프 링크를 넣습니다.
+
+업로드는 디스코드 전송과 원본 삭제가 끝난 뒤에 백그라운드 대기열에서 진행합니다. 동시에 최대 2개이고, 네트워크처럼 일시적인 오류는 잠시 기다렸다가 최대 3번 시도합니다. 파일은 메모리에 통째로 담지 않고 256KiB 단위로 스트림 업로드합니다. 재게시가 성공하면 그 메시지의 첨부 주소를 받아 올리므로, 원본을 지운 뒤에도 받을 수 있습니다. 권한, 용량, 네트워크 오류는 경고 로그만 남기고 채널 정리와 원본 삭제를 되돌리지 않습니다. 토큰과 시크릿은 로그에 남기지 않습니다.
+
+링크는 재게시 본문 끝에 `드라이브:` 줄로 붙입니다. 본문이 2000자를 넘거나 웹훅 수정이 실패하면 같은 채널에 짧은 후속 메시지를 보냅니다.
+
+범위는 `https://www.googleapis.com/auth/drive.file`입니다. 이 범위는 이 앱이 만든 파일만 다룹니다. 드라이브 웹사이트에서 직접 만든 폴더는 보이지 않아서, 그 폴더 ID를 `DRIVE_FOLDER_ID`에 넣으면 업로드가 거부됩니다. 거부되어도 디스코드 정리는 계속됩니다. `DRIVE_FOLDER_ID`를 비우면 봇이 `Discord Manager Bot` 폴더를 찾아서 쓰거나, 없으면 새로 만듭니다.
+
+### 갱신 토큰 받기
+
+개발 머신에서 한 번만 하면 됩니다. 봇 컨테이너 안에서는 돌리지 않습니다.
+
+1. [Google Cloud Console](https://console.cloud.google.com/)에서 프로젝트를 만듭니다.
+2. **API 및 서비스 → 라이브러리**에서 **Google Drive API**를 사용 설정합니다.
+3. **API 및 서비스 → OAuth 동의 화면**을 엽니다. User Type은 **외부(External)** 로 두고, 앱 이름과 본인 이메일을 적습니다. 여기서 드라이브 전체 범위를 추가하지 않습니다. 스크립트가 `drive.file`만 요청합니다.
+4. 게시 상태가 **테스트(Testing)** 이면 **테스트 사용자**에 본인 Google 계정을 추가합니다. 테스트 모드의 갱신 토큰은 **7일 뒤에 만료**됩니다. 7일마다 다시 받지 않으려면 동의 화면을 **프로덕션(In production)** 으로 게시합니다. 이 봇이 쓰는 `drive.file`은 비민감 범위라서, 그 범위만 쓰면 Google 검증 심사 없이 게시할 수 있습니다. 테스트 모드에서 받은 토큰은 게시한 뒤에도 7일 제한이 남을 수 있으니, 게시한 다음 아래 스크립트를 다시 실행해 새 갱신 토큰을 받습니다.
+5. **API 및 서비스 → 사용자 인증 정보 → 사용자 인증 정보 만들기 → OAuth 클라이언트 ID**에서 애플리케이션 유형을 **데스크톱 앱**으로 만듭니다. 클라이언트 ID와 클라이언트 보안 비밀번호를 복사합니다.
+6. 저장소에서 의존성을 설치한 뒤 스크립트를 실행합니다.
+
+```bash
+npm ci
+export GOOGLE_CLIENT_ID="클라이언트ID"
+export GOOGLE_CLIENT_SECRET="클라이언트시크릿"
+npm run drive:auth
+```
+
+환경 변수를 비우면 스크립트가 터미널에서 물어봅니다. 브라우저가 열리면 본인 계정으로 로그인하고 허용을 누릅니다. 브라우저가 안 열리면 터미널에 나온 주소를 직접 엽니다. 데스크톱 클라이언트는 `http://127.0.0.1`의 임의 포트로 응답을 받습니다.
+
+7. 스크립트는 갱신 토큰을 받고, 드라이브에 `Discord Manager Bot` 폴더를 만들거나 이미 있으면 그 폴더를 다시 씁니다. 출력된 `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN`, `DRIVE_FOLDER_ID`를 서버 env 파일에 넣습니다. 이 출력은 채팅, 커밋, 로그에 남기지 않습니다.
+8. 이미지와 영상도 백업하려면 같은 파일에 `DRIVE_UPLOAD_TYPES=file,image,video`를 추가합니다. 비우면 파일만 올립니다.
+9. 홈서버 env 파일을 쓰는 경우 그 파일만 컨테이너에 들어갑니다. GitHub 시크릿으로 배포하는 경우에만 같은 이름의 시크릿을 등록합니다.
+
+갱신 토큰은 사용자가 [앱 액세스](https://myaccount.google.com/permissions)를 삭제하거나, 같은 클라이언트에 토큰이 너무 많이 쌓이거나, 약 6개월 동안 쓰지 않으면 Google이 취소할 수 있습니다. 봇이 파일을 올릴 때 토큰을 갱신하므로, 평소처럼 메시지가 정리되면 그 6개월 제한에는 걸리지 않습니다. 로그에 `drive authorization failed (invalid_grant)`가 보이면 스크립트를 다시 실행해 새 갱신 토큰을 넣습니다.
 
 ## 로컬 실행
 
@@ -142,7 +189,7 @@ docker restart discord-manager-bot
 npm test
 ```
 
-단위 테스트는 분류, 라우팅 계획, 출처 문구와 웹훅 이름, 설정 해석, 전송 실패 시 재게시 삭제, 워크플로 YAML을 확인합니다. 디스코드에 접속하지 않습니다.
+단위 테스트는 분류, 라우팅 계획, 출처 문구와 웹훅 이름, 설정 해석, 전송 실패 시 재게시 삭제, 드라이브 업로드(모킹), 워크플로 YAML을 확인합니다. 디스코드와 Google에 접속하지 않습니다.
 
 ## CI
 
@@ -173,7 +220,7 @@ runs-on: [self-hosted]
 
 ### 1. Docker 설치
 
-홈서버는 바깥으로 `discord.com`, `gateway.discord.gg`, `cdn.discordapp.com`, `media.discordapp.net`에 HTTPS로 나갈 수 있어야 합니다.
+홈서버는 바깥으로 `discord.com`, `gateway.discord.gg`, `cdn.discordapp.com`, `media.discordapp.net`에 HTTPS로 나갈 수 있어야 합니다. Drive 백업을 켜면 `oauth2.googleapis.com`과 `www.googleapis.com`도 필요합니다. 백업을 끄면 Google 주소는 쓰지 않습니다.
 
 Debian 또는 Ubuntu 예입니다. 다른 배포판이면 Docker Engine과 Compose 플러그인을 설치한 뒤 `docker compose version`이 되면 됩니다.
 
@@ -248,8 +295,13 @@ CD 잡이 읽을 수 있는 GitHub Actions 시크릿입니다. 서버 env 파일
 - `ROUTE_PLAIN_TEXT`
 - `EMBED_WAIT_MS`
 - `LOG_LEVEL`
+- `GOOGLE_CLIENT_ID`
+- `GOOGLE_CLIENT_SECRET`
+- `GOOGLE_REFRESH_TOKEN`
+- `DRIVE_FOLDER_ID`
+- `DRIVE_UPLOAD_TYPES`
 
-`CONFIG_PATH`와 `SERVER_ENV_FILE`은 GitHub 시크릿이 아닙니다.
+`CONFIG_PATH`와 `SERVER_ENV_FILE`은 GitHub 시크릿이 아닙니다. Drive OAuth 값도 홈서버 env 파일에만 두는 쪽을 권합니다. 시크릿으로 배포할 때는 위 이름도 선택입니다. 비어 있으면 백업은 꺼진 채로 배포됩니다.
 
 ### 4. main에 반영된 뒤 확인
 
@@ -278,3 +330,4 @@ docker compose -p discord-manager-bot up -d --build --force-recreate --remove-or
 - 컨테이너가 바로 재시작되면 `docker logs discord-manager-bot`에 설정 오류나 로그인 실패가 있습니다. 토큰과 서버 ID를 확인합니다.
 - 러너가 잡을 안 집으면 러너가 Idle인지, 라벨에 `self-hosted`가 있는지 확인합니다. Docker 권한 오류면 러너 사용자를 `docker` 그룹에 넣고 러너 서비스를 재시작합니다.
 - `workflow_run` 배포는 기본 브랜치에 CD 워크플로가 들어가 있어야 동작합니다. 이 파일들이 `main`에 머지된 다음 푸시부터 자동 배포됩니다.
+- 드라이브 링크가 안 붙으면 세 OAuth 값이 있는지, `DRIVE_UPLOAD_TYPES`에 그 종류가 있는지, 폴더가 이 앱이 만든 폴더인지 확인합니다. `drive upload failed` 경고는 디스코드 정리를 되돌리지 않습니다. `drive authorization failed`이면 갱신 토큰을 다시 받습니다.

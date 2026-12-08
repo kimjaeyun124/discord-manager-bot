@@ -1,4 +1,4 @@
-import type { MessageSnapshot, RoutePlan } from './types.js';
+import type { ContentType, MessageSnapshot, RoutePlan } from './types.js';
 
 export const DISCORD_CONTENT_LIMIT = 2000;
 export const DISCORD_EMBED_DESCRIPTION_LIMIT = 4096;
@@ -27,9 +27,19 @@ export interface OutboundPayload {
   fallback: FallbackEmbed;
 }
 
+export interface DeliverySource {
+  index: number;
+  routeType: ContentType;
+  url: string;
+  name: string;
+  mimeType: string;
+  size?: number;
+}
+
 export interface WorkItem {
   channelId: string;
   payload: OutboundPayload;
+  sources?: DeliverySource[];
 }
 
 export function fitText(text: string, limit: number): string {
@@ -41,6 +51,58 @@ export function fitText(text: string, limit: number): string {
 
 export function sourceUrl(guildId: string, channelId: string): string {
   return `https://discord.com/channels/${guildId}/${channelId}`;
+}
+
+export function messageJumpUrl(guildId: string, channelId: string, messageId: string): string {
+  return `https://discord.com/channels/${guildId}/${channelId}/${messageId}`;
+}
+
+function safeDriveLabel(name: string): string {
+  const cleaned = name.replace(/[[\]()]/g, ' ').replace(/\s+/g, ' ').trim();
+  return cleaned.slice(0, 80) || 'file';
+}
+
+/** One Discord line listing Drive links. Long lists drop labels, then extra links. */
+export function formatDriveNote(links: readonly { name: string; url: string }[], limit = DISCORD_CONTENT_LIMIT): string {
+  if (links.length === 0) return '';
+  const labeled = `드라이브: ${links.map((link) => `[${safeDriveLabel(link.name)}](${link.url})`).join(' ')}`;
+  if (labeled.length <= limit) return labeled;
+  const urls = links.map((link) => link.url);
+  const plain = `드라이브: ${urls.join(' ')}`;
+  if (plain.length <= limit) return plain;
+
+  const kept: string[] = [];
+  for (const url of urls) {
+    const next = [...kept, url];
+    const omitted = urls.length - next.length;
+    const suffix = omitted > 0 ? ` 외 ${omitted}개` : '';
+    if (`드라이브: ${next.join(' ')}${suffix}`.length > limit) break;
+    kept.push(url);
+  }
+  if (kept.length === 0) return fitText(`드라이브: ${urls[0] ?? ''}`, limit);
+  const omitted = urls.length - kept.length;
+  const suffix = omitted > 0 ? ` 외 ${omitted}개` : '';
+  return `드라이브: ${kept.join(' ')}${suffix}`;
+}
+
+/**
+ * Edit the repost when the note fits. Otherwise the caller sends a follow-up
+ * so a long caption is not truncated to make room for a backup link.
+ */
+export function placeDriveNote(input: {
+  content: string;
+  note: string;
+  canEdit: boolean;
+  limit?: number;
+}): { mode: 'edit' | 'follow-up'; content: string } {
+  const limit = input.limit ?? DISCORD_CONTENT_LIMIT;
+  const note = fitText(input.note.trim(), limit);
+  if (!note) return { mode: 'follow-up', content: '' };
+  if (!input.canEdit) return { mode: 'follow-up', content: note };
+  const separator = input.content.trim() ? '\n' : '';
+  const combined = `${input.content}${separator}${note}`;
+  if (combined.length <= limit) return { mode: 'edit', content: combined };
+  return { mode: 'follow-up', content: note };
 }
 
 export function sourceLine(guildId: string, channelId: string): string {
@@ -129,6 +191,23 @@ function chunk<T>(items: readonly T[], size: number): T[][] {
   return batches;
 }
 
+function sourceFor(snapshot: MessageSnapshot, index: number, routeType: ContentType): DeliverySource | null {
+  const attachment = snapshot.attachments[index];
+  if (!attachment?.url) return null;
+  const mime = (attachment.contentType ?? '').split(';')[0]?.trim().toLowerCase() || 'application/octet-stream';
+  const source: DeliverySource = {
+    index,
+    routeType,
+    url: attachment.url,
+    name: attachment.name?.trim() || 'file',
+    mimeType: mime,
+  };
+  if (typeof attachment.size === 'number' && Number.isFinite(attachment.size) && attachment.size >= 0) {
+    source.size = attachment.size;
+  }
+  return source;
+}
+
 export function expandDeliveries(input: {
   snapshot: MessageSnapshot;
   plan: RoutePlan;
@@ -139,17 +218,24 @@ export function expandDeliveries(input: {
 }): WorkItem[] {
   const items: WorkItem[] = [];
   for (const delivery of input.plan.deliveries) {
-    const files = filesFor(input.snapshot, delivery.attachmentIndexes);
-    const batches = files.length > 0 ? chunk(files, DISCORD_ATTACHMENT_BATCH) : [[]];
+    const sources = delivery.attachmentIndexes.flatMap((index) => {
+      const source = sourceFor(input.snapshot, index, delivery.type);
+      return source ? [source] : [];
+    });
+    const batches = sources.length > 0 ? chunk(sources, DISCORD_ATTACHMENT_BATCH) : [[]];
     batches.forEach((batch, index) => {
       items.push({
         channelId: delivery.channelId,
+        sources: batch,
         payload: buildPayload({
           content: input.snapshot.content,
           includeContent: delivery.includeContent && index === 0,
           authorName: input.authorName,
           avatarURL: input.avatarURL,
-          files: batch,
+          files: filesFor(
+            input.snapshot,
+            batch.map((source) => source.index),
+          ),
           guildId: input.guildId,
           sourceChannelId: input.sourceChannelId,
         }),

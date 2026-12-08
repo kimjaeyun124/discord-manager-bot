@@ -1,9 +1,17 @@
 import type { WorkItem } from './format.js';
 import { logger } from './logger.js';
 
+export interface SentAttachment {
+  url: string;
+  contentType?: string | null;
+  size?: number;
+}
+
 export interface SentHandle {
   id: string;
   remove: () => Promise<void>;
+  appendDriveNote?: (note: string) => Promise<void>;
+  files?: SentAttachment[];
 }
 
 export interface DeliveryClient {

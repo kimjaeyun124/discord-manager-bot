@@ -4,6 +4,8 @@ import { Client, GatewayIntentBits } from 'discord.js';
 import dotenv from 'dotenv';
 
 import { loadConfig } from './config.js';
+import { createDriveBackup } from './drive-backup.js';
+import { GoogleDriveClient } from './drive.js';
 import { logger, setLogLevel } from './logger.js';
 import { createDestinationDirectory } from './provision.js';
 import { routeMessage } from './router.js';
@@ -21,6 +23,22 @@ const client = new Client({
 
 const store = new JsonChannelStore(path.join(config.dataDir, 'channels.json'));
 const directory = createDestinationDirectory(client, config, store);
+const driveBackup = config.drive.enabled
+  ? createDriveBackup({
+      client: new GoogleDriveClient({
+        clientId: config.drive.clientId,
+        clientSecret: config.drive.clientSecret,
+        refreshToken: config.drive.refreshToken,
+        folderId: config.drive.folderId,
+      }),
+    })
+  : null;
+if (driveBackup) {
+  logger.info('google drive backup enabled', {
+    uploadTypes: config.drive.uploadTypes,
+    folderConfigured: Boolean(config.drive.folderId),
+  });
+}
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => {
@@ -67,7 +85,7 @@ client.on('guildCreate', (guild) => {
 });
 
 client.on('messageCreate', (message) => {
-  void routeMessage(message, config, directory);
+  void routeMessage(message, config, directory, driveBackup);
 });
 
 client.on('error', (error) => {

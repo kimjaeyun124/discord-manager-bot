@@ -43,4 +43,9 @@ jobs:
           ROUTE_PLAIN_TEXT: ${{ secrets.ROUTE_PLAIN_TEXT }}
           EMBED_WAIT_MS: ${{ secrets.EMBED_WAIT_MS }}
           LOG_LEVEL: ${{ secrets.LOG_LEVEL }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+          GOOGLE_REFRESH_TOKEN: ${{ secrets.GOOGLE_REFRESH_TOKEN }}
+          DRIVE_FOLDER_ID: ${{ secrets.DRIVE_FOLDER_ID }}
+          DRIVE_UPLOAD_TYPES: ${{ secrets.DRIVE_UPLOAD_TYPES }}
         run: bash scripts/deploy.sh
